@@ -1,4 +1,4 @@
-const API_URL = 'https://websys-final-project.onrender.com';
+const API_URL = 'https://websys-final-project.onrender.com/api';
 
 // State
 let currentUser = null;
