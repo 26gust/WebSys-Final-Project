@@ -9,12 +9,13 @@ router.post('/login', async (req, res) => {
     const { studentNumber, password } = req.body;
 
     try {
-        // Fetch user from Supabase
         const { data: user, error } = await supabase
             .from('students')
             .select('*')
             .eq('student_number', studentNumber)
             .single();
+
+        console.log('LOGIN DEBUG:', { studentNumber, found: !!user, error });
 
         if (error || !user) {
             return res.status(401).json({ message: 'Invalid credentials' });
