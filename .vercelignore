@@ -1,0 +1,6 @@
+backend
+database
+node_modules
+*.md
+.env
+.git

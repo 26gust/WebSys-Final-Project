@@ -1,4 +1,5 @@
 -- RTU Pasig Appointment System Database Schema
+-- Safe to run multiple times (uses IF NOT EXISTS)
 
 -- 1. Create students table
 CREATE TABLE IF NOT EXISTS students (
@@ -23,24 +24,33 @@ CREATE TABLE IF NOT EXISTS appointments (
     FOREIGN KEY (student_number) REFERENCES students(student_number) ON DELETE CASCADE
 );
 
--- 3. Create indexes for performance
+-- 3. Create indexes for performance (drop first if exists)
+DROP INDEX IF EXISTS idx_appointments_student;
+DROP INDEX IF EXISTS idx_appointments_date;
+DROP INDEX IF EXISTS idx_appointments_status;
+
 CREATE INDEX idx_appointments_student ON appointments(student_number);
 CREATE INDEX idx_appointments_date ON appointments(pickup_date);
 CREATE INDEX idx_appointments_status ON appointments(status);
 
--- 4. Sample student data
--- Password for all: 'password123' (hashed with bcrypt)
--- Note: Replace with actual bcrypt hashes in production
+-- 4. Insert sample students
+-- Replace the hash below with the one you generated
+-- Password: 'password123'
 
 INSERT INTO students (student_number, full_name, email, password, is_alumni) VALUES
-('2021-00001', 'Juan Dela Cruz', 'juan.delacruz@rtu.edu.ph', '$2a$10$rZ8QlZxvj3kCZz1xN3LzN.X5H8K7YHmYmF9J6dZ5qR9UHZ1xN3L0O', false),
-('2021-00002', 'Maria Santos', 'maria.santos@rtu.edu.ph', '$2a$10$rZ8QlZxvj3kCZz1xN3LzN.X5H8K7YHmYmF9J6dZ5qR9UHZ1xN3L0O', false),
-('2020-00001', 'Pedro Garcia', 'pedro.garcia@rtu.edu.ph', '$2a$10$rZ8QlZxvj3kCZz1xN3LzN.X5H8K7YHmYmF9J6dZ5qR9UHZ1xN3L0O', true)
+('2021-00001', 'Juan Dela Cruz', 'juan.delacruz@rtu.edu.ph', 'PASTE_YOUR_HASH_HERE', false),
+('2021-00002', 'Maria Santos', 'maria.santos@rtu.edu.ph', 'PASTE_YOUR_HASH_HERE', false),
+('2020-00001', 'Pedro Garcia', 'pedro.garcia@rtu.edu.ph', 'PASTE_YOUR_HASH_HERE', true)
 ON CONFLICT (student_number) DO NOTHING;
 
--- 5. Enable Row Level Security (optional but recommended)
+-- 5. Enable Row Level Security (optional)
 ALTER TABLE students ENABLE ROW LEVEL SECURITY;
 ALTER TABLE appointments ENABLE ROW LEVEL SECURITY;
+
+-- Drop existing policies if they exist
+DROP POLICY IF EXISTS students_select_own ON students;
+DROP POLICY IF EXISTS appointments_select_own ON appointments;
+DROP POLICY IF EXISTS appointments_insert_own ON appointments;
 
 -- Policy: Students can read their own data
 CREATE POLICY students_select_own ON students
@@ -53,5 +63,3 @@ CREATE POLICY appointments_select_own ON appointments
 -- Policy: Students can create their own appointments
 CREATE POLICY appointments_insert_own ON appointments
     FOR INSERT WITH CHECK (true);
-
--- Note: Adjust policies based on your security requirements
