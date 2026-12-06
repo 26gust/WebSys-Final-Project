@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RTU Pasig - Document Request Appointment</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <!-- Login Screen -->
+    <div id="loginScreen" class="screen active">
+        <div class="container">
+            <div class="login-box">
+                <div class="logo-section">
+                    <img src="assets/rtu-logo.png" alt="RTU Logo" class="logo">
+                    <h1>RTU Pasig Campus</h1>
+                    <p>Document Request Appointment System</p>
+                </div>
+                <form id="loginForm">
+                    <div class="form-group">
+                        <label for="studentNumber">Student Number</label>
+                        <input type="text" id="studentNumber" required placeholder="Enter student number">
+                    </div>
+                    <div class="form-group">
+                        <label for="password">Password</label>
+                        <input type="password" id="password" required placeholder="Enter password">
+                    </div>
+                    <button type="submit" class="btn-primary">Login</button>
+                    <div id="loginError" class="error-message"></div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Booking Screen -->
+    <div id="bookingScreen" class="screen">
+        <nav class="navbar">
+            <div class="nav-brand">
+                <img src="assets/rtu-logo.png" alt="RTU Logo" class="logo-small">
+                <span>RTU Pasig</span>
+            </div>
+            <div class="nav-user">
+                <span id="userName"></span>
+                <button id="logoutBtn" class="btn-secondary">Logout</button>
+            </div>
+        </nav>
+
+        <div class="container">
+            <div class="booking-container">
+                <h2>Book Appointment</h2>
+
+                <form id="appointmentForm">
+                    <div class="form-section">
+                        <h3>Select Pickup Date</h3>
+                        <div id="calendar" class="calendar"></div>
+                        <input type="hidden" id="selectedDate" required>
+                    </div>
+
+                    <div class="form-section">
+                        <h3>Document Type</h3>
+                        <select id="documentType" required>
+                            <option value="">Select document type</option>
+                            <option value="transcript">Transcript of Records</option>
+                            <option value="diploma">Diploma</option>
+                            <option value="certificate">Certificate of Grades</option>
+                            <option value="clearance">Clearance</option>
+                            <option value="good-moral">Certificate of Good Moral</option>
+                        </select>
+                    </div>
+
+                    <div class="form-section">
+                        <h3>Purpose</h3>
+                        <textarea id="purpose" required placeholder="State the purpose of this document request"></textarea>
+                    </div>
+
+                    <button type="submit" class="btn-primary">Submit Appointment</button>
+                </form>
+            </div>
+
+            <div class="appointments-list">
+                <h3>Your Appointments</h3>
+                <div id="appointmentsList"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/app.js"></script>
+</body>
+</html>
