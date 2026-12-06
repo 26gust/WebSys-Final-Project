@@ -147,7 +147,7 @@ Get user's appointments (requires auth)
 - [ ] Add appointment cancellation
 - [ ] Admin dashboard for managing bookings
 - [ ] SMS notifications
-- [ ] Add RTU logo image (`frontend/assets/rtu-logo.png`)
+- [/] Add RTU logo image (`frontend/assets/rtu-logo.png`)
 
 ## License
 
