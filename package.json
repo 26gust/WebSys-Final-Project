@@ -1,7 +1,4 @@
 {
   "name": "rtu-appointment-frontend",
-  "version": "1.0.0",
-  "scripts": {
-    "build": "echo 'No build needed - static files'"
-  }
+  "version": "1.0.0"
 }
