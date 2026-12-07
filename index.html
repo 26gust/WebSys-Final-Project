@@ -17,48 +17,42 @@
         </div>
 
         <div class="login-container">
-            <div class="login-split-layout">
-                <div class="image-field">
-                    <img src="assets/rtu-logo.png" alt="Rizal Technological University Logo">
+            <div class="login-box">
+                <div class="logo-section">
+                    <img src="assets/rtu-logo.png" alt="Rizal Technological University Logo" class="logo">
+                    <h1>RTU Student Services</h1>
+                    <p>Rizal Technological University</p>
                 </div>
 
-                <div class="login-box">
-                    <div class="logo-section">
-                        <img src="assets/rtu-logo.png" alt="Rizal Technological University Logo" class="logo">
-                        <h1>RTU Student Services</h1>
-                        <p>Rizal Technological University</p>
+                <form id="loginForm">
+                    <div class="form-group">
+                        <label for="studentNumber">Username</label>
+                        <input
+                            type="text"
+                            id="studentNumber"
+                            name="username"
+                            required
+                            placeholder="Enter here"
+                            autocomplete="username"
+                        >
                     </div>
 
-                    <form id="loginForm">
-                        <div class="form-group">
-                            <label for="studentNumber">Username</label>
-                            <input
-                                type="text"
-                                id="studentNumber"
-                                name="username"
-                                required
-                                placeholder="Enter here"
-                                autocomplete="username"
-                            >
-                        </div>
+                    <div class="form-group">
+                        <label for="password">Password</label>
+                        <input
+                            type="password"
+                            id="password"
+                            name="password"
+                            required
+                            placeholder="Enter here"
+                            autocomplete="current-password"
+                        >
+                    </div>
 
-                        <div class="form-group">
-                            <label for="password">Password</label>
-                            <input
-                                type="password"
-                                id="password"
-                                name="password"
-                                required
-                                placeholder="Enter here"
-                                autocomplete="current-password"
-                            >
-                        </div>
+                    <div id="loginError" class="error-message" role="alert"></div>
 
-                        <div id="loginError" class="error-message" role="alert"></div>
-
-                        <button type="submit" class="btn-primary btn-full">Login</button>
-                    </form>
-                </div>
+                    <button type="submit" class="btn-primary btn-full">Login</button>
+                </form>
             </div>
         </div>
     </div>
