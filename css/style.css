@@ -447,6 +447,154 @@ body {
     color: var(--text-muted);
 }
 
+.dashboard-calendar-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 1.25rem;
+    margin-top: 1.5rem;
+}
+
+.calendar-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-bottom: 0.75rem;
+}
+
+.calendar-header h3 {
+    margin: 0;
+    font-size: 1.1rem;
+    color: #0f172a;
+}
+
+.calendar-subtitle {
+    margin: 0.2rem 0 0;
+    font-size: 0.85rem;
+    color: #64748b;
+}
+
+.calendar-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.calendar-month-label {
+    font-weight: 600;
+    min-width: 140px;
+    text-align: center;
+    color: #1e293b;
+}
+
+.calendar-legend {
+    display: flex;
+    gap: 1.25rem;
+    font-size: 0.8rem;
+    color: #475569;
+    margin-bottom: 1rem;
+}
+
+.legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    display: inline-block;
+}
+
+.legend-dot.ready {
+    background-color: #16a34a;
+}
+
+.legend-dot.scheduled {
+    background-color: #3b82f6;
+}
+
+.calendar-grid-header,
+.calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+}
+
+.calendar-grid-header div {
+    text-align: center;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #64748b;
+    padding-bottom: 0.4rem;
+}
+
+.calendar-day {
+    min-height: 78px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 6px;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: transform 0.15s ease;
+}
+
+.calendar-day.empty {
+    background: #f8fafc;
+    border-color: transparent;
+}
+
+.calendar-day.today {
+    border-color: #0f172a;
+    border-width: 1.5px;
+}
+
+.calendar-day-number {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #334155;
+}
+
+/* Scheduled / Processing state */
+.calendar-day.has-pickup {
+    background-color: #eff6ff;
+    border-color: #93c5fd;
+}
+
+/* GREEN highlight when status is "Ready for Pickup" */
+.calendar-day.ready-pickup {
+    background-color: #dcfce7;
+    border-color: #22c55e;
+}
+
+.calendar-day.ready-pickup .calendar-day-number {
+    color: #14532d;
+}
+
+.cal-event-pill {
+    font-size: 0.7rem;
+    line-height: 1.2;
+    padding: 3px 5px;
+    border-radius: 4px;
+    background: #dbeafe;
+    color: #1e40af;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cal-event-pill.ready {
+    background: #16a34a;
+    color: #ffffff;
+    font-weight: 600;
+}
+
 /* =========================================================
    REQUEST DOCUMENTS: CATALOG & WIZARD
    ========================================================= */
