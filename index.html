@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RTU Student Services - Document Request &amp; Appointment System</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+    <!-- =========================================================
+         1. LOGIN SCREEN
+         ========================================================= -->
+    <div id="loginScreen" class="screen active">
+        <div class="login-topbar">
+            <button type="button" id="exitBtn" class="btn-ghost">Exit</button>
+        </div>
+
+        <div class="login-container">
+            <div class="login-box">
+                <div class="logo-section">
+                    <img src="assets/rtu-logo.png" alt="Rizal Technological University Logo" class="logo">
+                    <h1>RTU Student Services</h1>
+                    <p>Rizal Technological University</p>
+                </div>
+
+                <form id="loginForm">
+                    <div class="form-group">
+                        <label for="studentNumber">Username</label>
+                        <input
+                            type="text"
+                            id="studentNumber"
+                            name="username"
+                            required
+                            placeholder="Enter here"
+                            autocomplete="username"
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="password">Password</label>
+                        <input
+                            type="password"
+                            id="password"
+                            name="password"
+                            required
+                            placeholder="Enter here"
+                            autocomplete="current-password"
+                        >
+                    </div>
+
+                    <div id="loginError" class="error-message" role="alert"></div>
+
+                    <button type="submit" class="btn-primary btn-full">Login</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         2. MAIN APPLICATION WORKSPACE (Sidebar + Topbar + Views)
+         ========================================================= -->
+    <div id="bookingScreen" class="screen app-shell">
+
+        <!-- Left Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-brand">
+                <img src="assets/rtu-logo.png" alt="RTU Logo" class="logo-small">
+                <div class="brand-text">
+                    <span class="brand-title">RTU</span>
+                    <span class="brand-subtitle">Student Services</span>
+                </div>
+            </div>
+
+            <nav class="sidebar-nav" aria-label="Workspace Navigation">
+                <span class="nav-section-label">WORKSPACE</span>
+                <ul class="nav-list">
+                    <li>
+                        <button type="button" class="nav-item active" data-view="homeView" data-breadcrumb="Home Page">
+                            Home page
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" class="nav-item" data-view="requestView" data-breadcrumb="Request Documents">
+                            Request Documents
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" class="nav-item" data-view="myRequestsView" data-breadcrumb="My Requests">
+                            My requests
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" class="nav-item" data-view="appointmentsView" data-breadcrumb="Appointments">
+                            Appointments
+                        </button>
+                    </li>
+                </ul>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="user-profile">
+                    <div id="sidebarAvatar" class="avatar">JP</div>
+                    <div class="user-meta">
+                        <span id="userName" class="user-name">Student Name</span>
+                        <span id="userStudentNumber" class="user-id">0000-000000</span>
+                    </div>
+                </div>
+                <button type="button" id="logoutBtn" class="btn-secondary btn-sm">Logout</button>
+            </div>
+        </aside>
+
+        <!-- Main Column -->
+        <div class="main-wrapper">
+
+            <!-- Top Header Bar -->
+            <header class="topbar">
+                <div class="breadcrumb">
+                    <span>Student Services</span>
+                    <span class="breadcrumb-sep">/</span>
+                    <span id="breadcrumbCurrent" class="breadcrumb-current">Home Page</span>
+                </div>
+                <div class="topbar-right">
+                    <span id="academicYear" class="academic-year">Academic Year 2026-2027</span>
+                    <div id="topbarAvatar" class="avatar avatar-sm">JP</div>
+                </div>
+            </header>
+
+            <!-- Dynamic Views Container -->
+            <main class="main-content">
+
+                <!-- -------------------------------------------------
+                     VIEW 1: HOME PAGE / DASHBOARD
+                     ------------------------------------------------- -->
+                <section id="homeView" class="view active">
+                    <div class="page-eyebrow">&bull; Rizal Technological University</div>
+                    <p class="welcome-greeting">Welcome, <span id="welcomeUserName">Student</span>!</p>
+
+                    <div class="hero-card">
+                        <div class="hero-text">
+                            <h1>Your credentials.<br>One less thing to worry about.</h1>
+                            <p>Request online. Track your progress. Pick up when it's ready.</p>
+                        </div>
+                        <div id="currentDateDisplay" class="hero-date">Monday, November 30, 2026</div>
+                    </div>
+
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <span class="stat-label">Total requests</span>
+                            <strong id="statTotalRequests" class="stat-value">00</strong>
+                            <span class="stat-desc">All document requests</span>
+                        </div>
+
+                        <div class="stat-card">
+                            <span class="stat-label">In progress</span>
+                            <strong id="statInProgress" class="stat-value">00</strong>
+                            <span class="stat-desc">Currently working on it.</span>
+                        </div>
+
+                        <div class="stat-card">
+                            <span class="stat-label">Ready for pick up</span>
+                            <strong id="statReadyPickup" class="stat-value">00</strong>
+                            <span class="stat-desc">Documents are waiting</span>
+                        </div>
+                    </div>
+          
+               <div class="dashboard-calendar-card">
+                  <div class="calendar-header">
+                    <div>
+                      <h3>Pickup Schedule Calendar</h3>
+                    <p class="calendar-subtitle">Green dates indicate documents ready for pickup</p>
+                </div>
+                    <div class="calendar-controls">
+                      <button type="button" id="calPrevMonth" class="btn-outline btn-sm" aria-label="Previous month">&lsaquo;</button>
+                      <span id="calMonthYear" class="calendar-month-label">Month Year</span>
+                   <button type="button" id="calNextMonth" class="btn-outline btn-sm" aria-label="Next month">&rsaquo;</button>
+                </div>
+            </div>
+
+               <div class="calendar-legend">
+                  <span class="legend-item"><span class="legend-dot ready"></span> Ready for Pickup</span>
+                  <span class="legend-item"><span class="legend-dot scheduled"></span> Scheduled / Processing</span>
+              </div>
+
+              <div class="calendar-grid-header">
+                 <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+              </div>
+                 <div id="homeCalendarGrid" class="calendar-grid"></div>
+            </div>
+                </section>
+
+                <!-- -------------------------------------------------
+                     VIEW 2: REQUEST DOCUMENTS (Catalog + 3-Step Wizard)
+                     ------------------------------------------------- -->
+                <section id="requestView" class="view">
+                    <div class="page-eyebrow">&bull; Rizal Technological University</div>
+
+                    <!-- Step 0: Document Catalog -->
+                    <div id="documentCatalog" class="subview active">
+                        <div class="page-header">
+                            <h1>What can we help you with?</h1>
+                        </div>
+
+                        <h2 class="section-kicker">OFFICIAL DOCUMENTS</h2>
+
+                        <div class="documents-grid">
+                            <button
+                                type="button"
+                                class="document-card"
+                                data-doc-id="registration-form"
+                                data-doc-name="Student Registration Form"
+                                data-doc-days="3-5 working days"
+                                data-doc-fee="50"
+                            >
+                                <h3>Student Registration Form</h3>
+                                <p>Your student registration form containing the class schedules.</p>
+                                <span class="doc-meta">3-5 working days</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                class="document-card"
+                                data-doc-id="certificate-of-enrollment"
+                                data-doc-name="Certificate of Enrollment"
+                                data-doc-days="5 working days"
+                                data-doc-fee="50"
+                            >
+                                <h3>Certificate of Enrollment</h3>
+                                <p>Proof of your current enrollment to the university.</p>
+                                <span class="doc-meta">5 working days</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                class="document-card"
+                                data-doc-id="grade-slip"
+                                data-doc-name="Grade Slip"
+                                data-doc-days="2-3 working days"
+                                data-doc-fee="50"
+                            >
+                                <h3>Grade Slip</h3>
+                                <p>Your grade slip containing your grades from previous or current semester.</p>
+                                <span class="doc-meta">2-3 working days</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                class="document-card"
+                                data-doc-id="transcript-of-records"
+                                data-doc-name="Transcript of Records"
+                                data-doc-days="5-7 working days"
+                                data-doc-fee="150"
+                            >
+                                <h3>Transcript of Records</h3>
+                                <p>Your complete academic record, officially certified.</p>
+                                <span class="doc-meta">5-7 working days</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 3-Step Request Wizard -->
+                    <div id="requestWizard" class="subview">
+                        <button type="button" id="backToCatalogBtn" class="btn-link">&larr; All documents</button>
+
+                        <!-- Step Indicator -->
+                        <ol class="stepper" aria-label="Request Progress">
+                            <li class="step-item active" data-step="1">1. Document details</li>
+                            <li class="step-item" data-step="2">2. Pick up schedule</li>
+                            <li class="step-item" data-step="3">3. Review request</li>
+                        </ol>
+
+                        <!-- Selected Document Banner -->
+                        <div class="selected-doc-banner">
+                            <h2 id="wizardDocTitle">Student Registration Form</h2>
+                            <p id="wizardDocMeta">3-5 working days &bull; PHP 50 per copy</p>
+                        </div>
+
+                        <form id="documentRequestForm">
+                            <!-- Wizard Step 1: Document Details -->
+                            <div id="wizardStep1" class="wizard-step active">
+                                <div class="form-group">
+                                    <label for="documentType">Document Type</label>
+                                    <input type="text" id="documentType" name="documentType" readonly required>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="purpose">Purpose of request</label>
+                                    <input
+                                        type="text"
+                                        id="purpose"
+                                        name="purpose"
+                                        required
+                                        placeholder="e.g. Scholarship application or enrollment"
+                                    >
+                                </div>
+
+                                <div class="info-banner">
+                                    One official copy will be prepared. Present valid student ID during pick up. Payment is made at the school cashier.
+                                </div>
+
+                                <div class="wizard-actions">
+                                    <button type="button" id="step1BackBtn" class="btn-secondary">Back</button>
+                                    <button type="button" id="step1NextBtn" class="btn-primary">Continue</button>
+                                </div>
+                            </div>
+
+                            <!-- Wizard Step 2: Pick Up Schedule -->
+                            <div id="wizardStep2" class="wizard-step">
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label for="preferredPickupDate">Preferred pick up date</label>
+                                        <input type="date" id="preferredPickupDate" name="preferredPickupDate" required>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label for="preferredTimeSlot">Time Slot</label>
+                                        <select id="preferredTimeSlot" name="preferredTimeSlot" required>
+                                            <option value="08:00 AM">08:00 AM</option>
+                                            <option value="09:00 AM">09:00 AM</option>
+                                            <option value="10:00 AM" selected>10:00 AM</option>
+                                            <option value="11:00 AM">11:00 AM</option>
+                                            <option value="01:00 PM">01:00 PM</option>
+                                            <option value="02:00 PM">02:00 PM</option>
+                                            <option value="03:00 PM">03:00 PM</option>
+                                            <option value="04:00 PM">04:00 PM</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="info-banner">
+                                    Please allow at least 5 calendar days for the processing.
+                                </div>
+
+                                <div class="wizard-actions">
+                                    <button type="button" id="step2BackBtn" class="btn-secondary">Back</button>
+                                    <button type="button" id="step2NextBtn" class="btn-primary">Continue</button>
+                                </div>
+                            </div>
+
+                            <!-- Wizard Step 3: Review Request -->
+                            <div id="wizardStep3" class="wizard-step">
+                                <dl class="review-summary">
+                                    <div class="review-row">
+                                        <dt>Student</dt>
+                                        <dd id="reviewStudent">-</dd>
+                                    </div>
+                                    <div class="review-row">
+                                        <dt>Purpose</dt>
+                                        <dd id="reviewPurpose">-</dd>
+                                    </div>
+                                    <div class="review-row">
+                                        <dt>Pickup</dt>
+                                        <dd id="reviewPickup">-</dd>
+                                    </div>
+                                    <div class="review-row">
+                                        <dt>Location</dt>
+                                        <dd id="reviewLocation">Management Information System Office (MISO)</dd>
+                                    </div>
+                                    <div class="review-row review-total">
+                                        <dt>Amount due</dt>
+                                        <dd id="reviewAmount">PHP 50.00</dd>
+                                    </div>
+                                </dl>
+
+                                <div class="info-banner info-banner-note">
+                                    Preview only. This request is stored to your browser, not sent to school. Click confirm request to finalize the request.
+                                </div>
+
+                                <div class="wizard-actions">
+                                    <button type="button" id="step3BackBtn" class="btn-secondary">Back</button>
+                                    <button type="submit" id="confirmRequestBtn" class="btn-primary">Confirm Request</button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </section>
+
+                <!-- -------------------------------------------------
+                     VIEW 3: MY REQUESTS
+                     ------------------------------------------------- -->
+                <section id="myRequestsView" class="view">
+                    <div class="page-eyebrow">&bull; Rizal Technological University</div>
+                    <div class="page-header">
+                        <h1>My requests</h1>
+                    </div>
+
+                    <div class="toolbar">
+                        <select id="requestStatusFilter" aria-label="Filter requests by status">
+                            <option value="all">All Requests</option>
+                            <option value="Processing">Processing</option>
+                            <option value="Ready for Pickup">Ready for Pickup</option>
+                            <option value="Completed">Completed</option>
+                        </select>
+
+                        <input
+                            type="search"
+                            id="requestSearchInput"
+                            placeholder="Search by document or request ID"
+                            aria-label="Search by document or request ID"
+                        >
+                    </div>
+
+                    <div class="card table-card">
+                        <div class="card-header">
+                            <h2>All requests</h2>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="requests-table">
+                                <thead>
+                                    <tr>
+                                        <th>DOCUMENT / REQUEST ID</th>
+                                        <th>DATE REQUESTED</th>
+                                        <th>STATUS</th>
+                                        <th aria-label="Details"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="requestsTableBody">
+                                    <!-- Populated dynamically by js/app.js -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- -------------------------------------------------
+                     VIEW 4: APPOINTMENTS
+                     ------------------------------------------------- -->
+                <section id="appointmentsView" class="view">
+                    <div class="page-eyebrow">&bull; Rizal Technological University</div>
+                    <div class="page-header">
+                        <h1>Appointments</h1>
+                        <p class="page-subtitle">Let's find a perfect time for you!</p>
+                    </div>
+
+                    <div class="appointments-grid">
+                        <!-- Schedule a Document Pickup Form -->
+                        <div class="card">
+                            <h2>Schedule a document pickup</h2>
+                            <form id="appointmentForm">
+                                <div class="form-group">
+                                    <label for="appointmentRequestSelect">Document request</label>
+                                    <select id="appointmentRequestSelect" name="requestId" required>
+                                        <option value="">Select request</option>
+                                    </select>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="selectedDate">Pick up date</label>
+                                    <input type="date" id="selectedDate" name="pickupDate" required>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="appointmentTimeSlot">Time</label>
+                                    <select id="appointmentTimeSlot" name="pickupTime" required>
+                                        <option value="08:00 AM">08:00 AM</option>
+                                        <option value="09:00 AM">09:00 AM</option>
+                                        <option value="10:00 AM" selected>10:00 AM</option>
+                                        <option value="11:00 AM">11:00 AM</option>
+                                        <option value="01:00 PM">01:00 PM</option>
+                                        <option value="02:00 PM">02:00 PM</option>
+                                        <option value="03:00 PM">03:00 PM</option>
+                                        <option value="04:00 PM">04:00 PM</option>
+                                    </select>
+                                </div>
+
+                                <button type="submit" class="btn-primary btn-full">Save Appointment</button>
+                            </form>
+                        </div>
+
+                        <!-- Scheduled Pickups List -->
+                        <div class="card">
+                            <h2>Your scheduled pickups</h2>
+                            <div id="appointmentsList" class="scheduled-pickups-list">
+                                <!-- Populated dynamically by js/app.js (cards with Reschedule & Cancel pickup actions) -->
+                            </div>
+
+                            <div class="info-banner">
+                                Bring your student ID, payment receipt, and request reference number.
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+            </main>
+        </div>
+    </div>
+
+    <script src="js/app.js"></script>
+</body>
+</html>
