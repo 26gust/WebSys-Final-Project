@@ -11,49 +11,52 @@
     <!-- =========================================================
          1. LOGIN SCREEN
          ========================================================= -->
-
     <div id="loginScreen" class="screen active">
-        <div class="login-split-layout">
-            <div class="image-field">
-                <img src="assets/rtulogo.png" alt="Rizal Technological University Logo">
-            </div>
+        <div class="login-topbar">
+            <button type="button" id="exitBtn" class="btn-ghost">Exit</button>
+        </div>
 
-            <div class="container-wrap">
-                <h1>Log in</h1>
+        <div class="login-container">
+            <div class="login-box">
+                <div class="logo-section">
+                    <img src="assets/rtu-logo.png" alt="Rizal Technological University Logo" class="logo">
+                    <h1>RTU Student Services</h1>
+                    <p>Rizal Technological University</p>
+                </div>
 
                 <form id="loginForm">
-                    <div class="inputfield">
-                        <label for="email">Email:</label>
+                    <div class="form-group">
+                        <label for="studentNumber">Username</label>
                         <input
                             type="text"
-                            id="email"
-                            name="email"
-                            placeholder="Enter your email"
+                            id="studentNumber"
+                            name="username"
                             required
+                            placeholder="Enter here"
+                            autocomplete="username"
                         >
                     </div>
 
-                    <div class="inputfield">
-                        <label for="password">Password:</label>
+                    <div class="form-group">
+                        <label for="password">Password</label>
                         <input
                             type="password"
                             id="password"
                             name="password"
-                            placeholder="Enter your password"
                             required
+                            placeholder="Enter here"
+                            autocomplete="current-password"
                         >
                     </div>
 
-                    <p id="loginError" class="error-message">Invalid email or password.</p>
+                    <div id="loginError" class="error-message" role="alert"></div>
 
-                    <div class="login-btn-row">
-                        <button class="login-button" type="submit" onclick="loggedIn()">Log in</button>
-                    </div>
+                    <button type="submit" class="btn-primary btn-full">Login</button>
                 </form>
             </div>
         </div>
     </div>
-    
+
     <!-- =========================================================
          2. MAIN APPLICATION WORKSPACE (Sidebar + Topbar + Views)
          ========================================================= -->
