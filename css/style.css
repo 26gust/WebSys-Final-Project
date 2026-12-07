@@ -36,11 +36,6 @@ body {
     color: var(--text-dark);
     min-height: 100vh;
     line-height: 1.5;
-
-    /* Login bg'*/
-     background-image: url(assets/rtu3.jfif);
-     background-repeat: no-repeat;
-     background-size: cover;
 }
 
 /* =========================================================
