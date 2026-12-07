@@ -6,6 +6,7 @@ let currentUser = null;
 let appointments = [];
 let selectedDoc = null;
 let currentStep = 1;
+let calendarDate = new Date();
 
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
