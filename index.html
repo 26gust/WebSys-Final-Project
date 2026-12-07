@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RTU Student Services - Document Request &amp; Appointment System</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 
@@ -12,26 +12,46 @@
          1. LOGIN SCREEN
          ========================================================= -->
     <div id="loginScreen" class="screen active">
-        <div class="image-field" >
-                <img src="rtulogo.png">
-            </div>
+        <div class="login-topbar">
+            <button type="button" id="exitBtn" class="btn-ghost">Exit</button>
+        </div>
 
-            <div class="container-wrap">
-                 <h1>Log in</h1>
-            
-            <form>
-                
-                    <div class="inputfield">
-                    <label>Email:</label>
-                    <input type="text" placeholder="Enter your email" id="email">
-                    
-                    <div>
-                    <label>Password:</label>
-                    <input type="password" placeholder="Enter your password" id="password">
-                    
-                    <div>
-                    <button class ="login-button" type="button" onclick="loggedIn()">Log in</button>
-                    </div>    
+        <div class="login-container">
+            <div class="login-box">
+                <div class="logo-section">
+                    <img src="assets/rtu-logo.png" alt="Rizal Technological University Logo" class="logo">
+                    <h1>RTU Student Services</h1>
+                    <p>Rizal Technological University</p>
+                </div>
+
+                <form id="loginForm">
+                    <div class="form-group">
+                        <label for="studentNumber">Username</label>
+                        <input
+                            type="text"
+                            id="studentNumber"
+                            name="username"
+                            required
+                            placeholder="Enter here"
+                            autocomplete="username"
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="password">Password</label>
+                        <input
+                            type="password"
+                            id="password"
+                            name="password"
+                            required
+                            placeholder="Enter here"
+                            autocomplete="current-password"
+                        >
+                    </div>
+
+                    <div id="loginError" class="error-message" role="alert"></div>
+
+                    <button type="submit" class="btn-primary btn-full">Login</button>
                 </form>
             </div>
         </div>

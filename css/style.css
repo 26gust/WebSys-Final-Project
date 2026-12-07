@@ -36,11 +36,6 @@ body {
     color: var(--text-dark);
     min-height: 100vh;
     line-height: 1.5;
-
-    /* Login bg'*/
-     background-image: url(rtu3.jfif);
-     background-repeat: no-repeat;
-     background-size: cover;
 }
 
 /* =========================================================
@@ -85,92 +80,40 @@ body {
    LOGIN SCREEN
    ========================================================= */
 
-                
-                    
-               
-                h1{
-                    text-align: center;
-                    margin-bottom: 50px;
-                    top: 30px;
-                    margin-top: 20px;
-                    font-style: bold; 
-                    font-family: Georgia;
-                        
-                }
-                label{
-                    color: black;
-                    font-size: 20px;
-                    font-family: 'Georgia';
-                    font-weight: 00;
-                    margin-right: 40px;
-                    margin-left: 40px;
-                    padding: 5px;
-                    gap:20px;
-                    align-items: center;
-                    
-                }
-                
-                .container-wrap{
-                    background-color: rgb(246, 249, 248);
-                    width: 400px;
-                    height: 500px;
-                    gap: 10px;
-                    padding: 5px;
-                    margin-top: -100px;
-                    margin-left:800px;
-                    margin-right: 200px;
-                    justify-content: center;
-                    position: relative;
-                    top:200px;
-                    border: 2px solid rgb(0, 0, 0);
-                    border-radius: 5%;
-                    position: fixed;
+.login-topbar {
+    display: flex;
+    justify-content: flex-end;
+    padding: 20px 28px;
+}
 
-                }
-                .inputfield input {
-                    color: rgb(0, 0, 0);
-                    width: 300px;
-                    height: 30px;
-                    font-size: larger;
-                    font-weight: larger;
-                    margin:10px;
-                    margin-top: 20px;
-                    margin-bottom:20PX ;
-                    margin-right: 20px;
-                    margin-left: 50px;
-                    padding: 5px;
-                    padding:10px;
-                    display: inline-flex;
-                    flex-direction: column;
-                    gap:10px;
-                    justify-content: center;    
-                    
-                }
-                .login-button{
-                    font-family: 'Tahoma';
-                    font-size: large;
-                    margin-top: 30px;
-                    margin-left: 250px;
-                    width: 100px;
-                    height: 50px;
-                    padding: 10px;
-                    font-weight: bold;
-                    color: rgb(16, 15, 15);  
-                    background-color: rgb(5, 189, 240); 
-                    border-radius: 5%;       
-                    
-                }
-                 .image-field img{
-                    max-width: 500px;
-                    max-height:500px;
-                    margin: 10px;
-                    position: relative;
-                    left:200px;
-                    right:100px;
-                    top: 100px;
-                    position: fixed;
-                    
-                }
+.login-container {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.login-box {
+    width: 100%;
+    max-width: 420px;
+    background: var(--bg-surface);
+    border-radius: var(--radius-lg);
+    padding: 40px 36px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.22);
+}
+
+.logo-section {
+    text-align: center;
+    margin-bottom: 28px;
+}
+
+.logo {
+    width: 78px;
+    height: 78px;
+    object-fit: contain;
+    margin-bottom: 14px;
+}
 
 .logo-section h1 {
     font-size: 22px;
