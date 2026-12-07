@@ -6,6 +6,7 @@ let currentUser = null;
 let appointments = [];
 let selectedDoc = null;
 let currentStep = 1;
+let calendarDate = new Date();
 
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
@@ -58,6 +59,20 @@ function initEventListeners() {
 
     // Appointments pickup scheduler form
     document.getElementById('appointmentForm').addEventListener('submit', handleSchedulePickup);
+
+    // Home Calendar navigation
+    const prevMonthBtn = document.getElementById('calPrevMonth');
+    const nextMonthBtn = document.getElementById('calNextMonth');
+    if (prevMonthBtn && nextMonthBtn) {
+        prevMonthBtn.addEventListener('click', () => {
+            calendarDate.setMonth(calendarDate.getMonth() - 1);
+            renderHomeCalendar();
+        });
+        nextMonthBtn.addEventListener('click', () => {
+            calendarDate.setMonth(calendarDate.getMonth() + 1);
+            renderHomeCalendar();
+        });
+    }
 }
 
 // =========================================================
@@ -466,6 +481,10 @@ function renderAppointmentsView() {
         const docLabel = formatDocumentLabel(apt.documentType);
         const dateStr = meta.scheduledDate || toISODate(apt.pickupDate);
         const timeStr = meta.timeSlot || '10:00 AM';
+        renderDashboardStats();
+        renderHomeCalendar();
+        renderRequestsTable();
+        renderAppointmentsView();
 
         return `
             <div class="pickup-card" data-key="${escapeHtml(key)}">
@@ -671,4 +690,92 @@ function escapeHtml(str) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+}
+
+
+function renderHomeCalendar() {
+    const gridEl = document.getElementById('homeCalendarGrid');
+    const monthLabelEl = document.getElementById('calMonthYear');
+    if (!gridEl || !monthLabelEl) return;
+
+    const year = calendarDate.getFullYear();
+    const month = calendarDate.getMonth();
+
+    monthLabelEl.textContent = new Date(year, month, 1).toLocaleDateString('en-US', {
+        month: 'long',
+        year: 'numeric'
+    });
+
+    // Map active pickup schedules by YYYY-MM-DD
+    const metaMap = getAppointmentMetaMap();
+    const pickupsByDate = {};
+
+    appointments.forEach(apt => {
+        const key = getAppointmentKey(apt);
+        const meta = metaMap[key] || {};
+        if (meta.cancelled) return;
+
+        const dateStr = meta.scheduledDate || toISODate(apt.pickupDate);
+        if (!dateStr) return;
+
+        const status = getAppointmentStatus(apt);
+        const isReady = status === 'Ready for Pickup';
+
+        if (!pickupsByDate[dateStr]) {
+            pickupsByDate[dateStr] = [];
+        }
+
+        pickupsByDate[dateStr].push({
+            label: formatDocumentLabel(apt.documentType),
+            time: meta.timeSlot || '10:00 AM',
+            status,
+            isReady
+        });
+    });
+
+    const firstDayIndex = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const todayISO = toISODate(new Date());
+
+    let html = '';
+
+    // Leading empty cells
+    for (let i = 0; i < firstDayIndex; i++) {
+        html += '<div class="calendar-day empty"></div>';
+    }
+
+    // Calendar days
+    for (let day = 1; day <= daysInMonth; day++) {
+        const monthStr = String(month + 1).padStart(2, '0');
+        const dayStr = String(day).padStart(2, '0');
+        const currentISO = `${year}-${monthStr}-${dayStr}`;
+
+        const dayEvents = pickupsByDate[currentISO] || [];
+        const hasReady = dayEvents.some(ev => ev.isReady);
+        const hasAny = dayEvents.length > 0;
+
+        const classes = ['calendar-day'];
+        if (currentISO === todayISO) classes.push('today');
+        if (hasReady) {
+            classes.push('ready-pickup'); // Applies green highlight
+        } else if (hasAny) {
+            classes.push('has-pickup');
+        }
+
+        const eventsHtml = dayEvents.map(ev => `
+            <div class="cal-event-pill ${ev.isReady ? 'ready' : ''}" 
+                 title="${escapeHtml(ev.label)} (${escapeHtml(ev.time)}) - ${escapeHtml(ev.status)}">
+                ${escapeHtml(ev.label)}
+            </div>
+        `).join('');
+
+        html += `
+            <div class="${classes.join(' ')}">
+                <span class="calendar-day-number">${day}</span>
+                ${eventsHtml}
+            </div>
+        `;
+    }
+
+    gridEl.innerHTML = html;
 }
