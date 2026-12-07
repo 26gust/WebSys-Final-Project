@@ -163,30 +163,30 @@
                             <span class="stat-desc">Documents are waiting</span>
                         </div>
                     </div>
+          
+               <div class="dashboard-calendar-card">
+                  <div class="calendar-header">
+                    <div>
+                      <h3>Pickup Schedule Calendar</h3>
+                    <p class="calendar-subtitle">Green dates indicate documents ready for pickup</p>
+                </div>
+                    <div class="calendar-controls">
+                      <button type="button" id="calPrevMonth" class="btn-outline btn-sm" aria-label="Previous month">&lsaquo;</button>
+                      <span id="calMonthYear" class="calendar-month-label">Month Year</span>
+                   <button type="button" id="calNextMonth" class="btn-outline btn-sm" aria-label="Next month">&rsaquo;</button>
+                </div>
+            </div>
 
-                    <div class="dashboard-calendar-card">
-                        <div class="calendar-header">
-                            <div>
-                                <h3>Pickup Schedule Calendar</h3>
-                                <p class="calendar-subtitle">Green dates indicate documents ready for pickup</p>
-                            </div>
-                            <div class="calendar-controls">
-                                <button type="button" id="calPrevMonth" class="btn-outline btn-sm" aria-label="Previous month">&lsaquo;</button>
-                                <span id="calMonthYear" class="calendar-month-label">Month Year</span>
-                                <button type="button" id="calNextMonth" class="btn-outline btn-sm" aria-label="Next month">&rsaquo;</button>
-                            </div>
-                        </div>
+               <div class="calendar-legend">
+                  <span class="legend-item"><span class="legend-dot ready"></span> Ready for Pickup</span>
+                  <span class="legend-item"><span class="legend-dot scheduled"></span> Scheduled / Processing</span>
+              </div>
 
-                        <div class="calendar-legend">
-                            <span class="legend-item"><span class="legend-dot ready"></span> Ready for Pickup</span>
-                            <span class="legend-item"><span class="legend-dot scheduled"></span> Scheduled / Processing</span>
-                        </div>
-
-                        <div class="calendar-grid-header">
-                            <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
-                        </div>
-                        <div id="homeCalendarGrid" class="calendar-grid"></div>
-                    </div>
+              <div class="calendar-grid-header">
+                 <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+              </div>
+                 <div id="homeCalendarGrid" class="calendar-grid"></div>
+            </div>
                 </section>
 
                 <!-- -------------------------------------------------
