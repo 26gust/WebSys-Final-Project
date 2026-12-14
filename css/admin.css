@@ -1,0 +1,44 @@
+.demo-note { font-size:14px; color:var(--text-body); margin-bottom:22px; }
+.admin #queue { background:white; color:var(--primary); }
+.admin #queue:hover { background:var(--accent-soft); }
+.admin .calendar-day:disabled { opacity:.72; }
+.admin .calendar-day.paused { background:#f3e8ff; border-color:#ab77ee; }
+.admin .paused .cal-event-pill { background:#e9d5ff; color:#6b21a8; }
+.admin .calendar-day:not(:disabled):hover { border-color:var(--accent); }
+.admin .cal-event-pill { background:#dbeafe; color:var(--primary); }
+.admin .holiday-day .cal-event-pill { background:#fde68a; color:#854d0e; }
+.admin .ready-pickup .cal-event-pill { background:#bbf7d0; color:#166534; }
+.admin .bar, .record, .admin footer, .tools { display:flex; align-items:center; gap:12px; }
+.admin .bar { justify-content:space-between; flex-wrap:wrap; margin:12px 0 20px; }
+.admin .bar h1 { font-size:clamp(22px,3vw,28px); }
+.record { margin-top:10px; background:white; border:1px solid var(--border); border-radius:12px; padding:16px 20px; font-size:14px; flex-wrap:wrap; }
+.record .details { flex:1; min-width:160px; overflow-wrap:anywhere; }
+.record .avatar { background:#e5efff; color:var(--primary); }
+.record p { margin-top:4px; color:var(--text-body); }
+.record small { color:var(--text-muted); }
+.record code { background:#f1f5f9; padding:2px 5px; }
+.tag { display:inline-block; padding:3px 9px; margin-left:6px; border-radius:15px; font-size:12px; font-weight:600; }
+.state0 { background:#fff1cd; color:#92400e; }
+.state1 { background:#dbeafe; color:#17449a; }
+.state2 { background:#dcfce7; color:#176343; }
+.done { color:#176343; }
+.tools { gap:4px; }
+.tools button:disabled { opacity:.26; cursor:default; }
+.tools button:last-child, .admin [role=alert] { color:#be2534; }
+.admin footer { justify-content:flex-end; }
+.admin dialog label { display:block; margin-top:16px; font-size:14px; }
+.admin dialog input, .admin dialog select, #search { display:block; width:100%; padding:11px; margin-top:6px; font:inherit; border:1px solid var(--border); border-radius:8px; background:white; }
+.admin dialog p { overflow-wrap:anywhere; }
+@media(max-width:600px) {
+    .record { padding:14px; }
+    .tools { width:100%; justify-content:flex-end; border-top:1px solid var(--border); padding-top:6px; }
+    .admin .calendar-day .cal-event-pill { color:transparent; }
+    .admin .calendar-day.paused .cal-event-pill { background:#9333ea; }
+    .admin #resetDemo { font-size:11px; padding:5px; max-width:58px; white-space:normal; }
+}
+@media(max-width:600px) {
+    .admin .calendar-day.has-pickup .cal-event-pill { background:#2563eb; }
+    .admin .calendar-day.ready-pickup .cal-event-pill { background:#15803d; }
+    .admin .calendar-day.holiday-day .cal-event-pill { background:#d97706; }
+    .admin .calendar-day.fully-booked .cal-event-pill { background:#dc2626; }
+}

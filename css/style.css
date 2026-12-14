@@ -1746,3 +1746,8 @@ dialog p { margin: 12px 0; font-size: 14px; color: var(--text-body); }
     .dashboard-calendar-card { padding-block: 12px; }
     .calendar-legend { margin-bottom: 8px; }
 }
+
+.role-tabs { display:flex; gap:4px; padding:4px; margin-bottom:22px; border-radius:10px; background:#edf2fa; }
+.role-tabs a { flex:1; padding:7px; text-align:center; font-size:13px; font-weight:650; text-decoration:none; color:var(--primary); border-radius:7px; }
+.role-tabs a:hover { background:#dbeafe; }
+.role-tabs a[aria-current] { background:#ffcb36; color:#102444; }
