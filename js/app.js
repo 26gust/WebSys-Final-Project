@@ -1031,18 +1031,39 @@ function hideDayHint() {
     byId('dayHint').hidden = true;
 }
 
-function showDayHint(cell) {
+function calendarDayStatus(iso, today, firstPickup) {
+    const count = availability[iso] || 0;
+    const left = Math.max(0, MAX_BOOKINGS_PER_DAY - count);
+    const holiday = HOLIDAY_DATES[iso];
+    const badges = [];
+    if (iso < today) badges.push({ label: 'Past date' });
+    if (isWeekend(iso)) badges.push({ label: 'Weekend' });
+    if (holiday) badges.push({ label: 'Holiday', tone: 'holiday' });
+
+    // Full working days still open for viewing existing appointments.
+    const open = badges.length === 0;
+    const eligible = open && countsLoaded && left > 0 && iso >= firstPickup;
+    if (countsLoaded && !left) badges.push({ label: 'Fully booked', tone: 'full' });
+    else if (open && !countsLoaded) badges.push({ label: 'Availability unavailable' });
+    else if (open && !eligible) badges.push({ label: 'New requests need one working day.' });
+    else if (eligible && left <= 2) badges.push({ label: 'Almost full', tone: 'nearly-full' });
+
+    return { badges, holiday, open, eligible, count, left };
+}
+
+function dayStatusMarkup({ badges, holiday }) {
+    if (!badges.length) return '';
+    const tags = badges.map(({ label, tone = '' }) =>
+        `<span class="day-reason ${tone}">${escapeHtml(label)}</span>`
+    ).join('');
+    return `<div class="day-reasons">${tags}</div>${holiday ? `<p>${escapeHtml(holiday)}</p>` : ''}`;
+}
+
+function showDayHint(cell, { status, details }) {
     const hint = byId('dayHint');
-    const [date, ...lines] = cell.ariaLabel.split('\n');
-    const title = document.createElement('strong');
-    title.textContent = date;
-    hint.replaceChildren(title);
-    for (const line of lines) {
-        const detail = document.createElement('span');
-        if (line === 'Past date' || line === 'Weekend') detail.className = 'day-reason';
-        detail.textContent = line;
-        hint.append(detail);
-    }
+    hint.innerHTML = `<strong>${formatReadableDate(cell.dataset.date)}</strong>
+        ${dayStatusMarkup(status)}
+        ${details.map(line => `<p>${escapeHtml(line)}</p>`).join('')}`;
     hint.hidden = false;
     const rect = cell.getBoundingClientRect();
     const left = rect.left + (rect.width - hint.offsetWidth) / 2;
@@ -1053,32 +1074,20 @@ function showDayHint(cell) {
     hint.style.top = Math.max(8, Math.min(top, innerHeight - hint.offsetHeight - 8)) + 'px';
 }
 
-function closedDayReasons(iso, today) {
-    return [
-        iso < today && 'Past date',
-        isWeekend(iso) && 'Weekend',
-        HOLIDAY_DATES[iso] && 'Holiday · ' + HOLIDAY_DATES[iso]
-    ].filter(Boolean);
-}
-
-function showCalendarDayDetails(iso, events) {
+function showCalendarDayDetails(iso, events, status) {
     selectedCalendarISO = iso;
     const dialog = byId('calendarDayPopover');
-    const reasons = closedDayReasons(iso, todayISODate());
-    const count = availability[iso] || 0;
-    const left = Math.max(0, MAX_BOOKINGS_PER_DAY - count);
-    const eligible = !reasons.length && countsLoaded && left &&
-        Object.keys(PROCESSING_DAYS).some(type => iso >= earliestPickup(type));
+    const { open, count, left, eligible } = status;
     dialog.innerHTML = `
         <div class="cal-popover-header">
             <h2 id="dayTitle">${formatReadableDate(iso)}</h2>
             <button class="cal-popover-close" aria-label="Close date details">×</button>
         </div>
-        ${reasons.length ? reasons.map(reason => `<p>${escapeHtml(reason)}</p>`).join('') :
-            !countsLoaded ? '<p>Availability unavailable</p>' : `
+        ${dayStatusMarkup(status)}
+        ${open && countsLoaded ? `
             <div class="cal-popover-count"><strong>${count}</strong> / ${MAX_BOOKINGS_PER_DAY} Scheduled (${left} slot${left === 1 ? '' : 's'} remaining)</div>
             ${bookingMeter(count)}
-            <p>${!left ? 'Fully booked' : eligible ? 'Available for pickup' : 'New requests need one working day.'}</p>`}
+            ${eligible ? '<p>Available for pickup</p>' : ''}` : ''}
         ${events.map(ev => `<p><strong>${escapeHtml(ev.label)}</strong><br>${escapeHtml(ev.time)} · ${escapeHtml(ev.status)}</p>`).join('')}
         ${eligible ? '<button class="btn-primary btn-full">Request for this date</button>' : ''}
     `;
@@ -1154,6 +1163,8 @@ function renderHomeCalendar() {
 
     const firstDayIndex = new Date(year, month, 1).getDay();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const firstPickup = Object.keys(PROCESSING_DAYS).map(earliestPickup).sort()[0];
+    const dayInfo = {};
     const todayISO = todayISODate();
 
     let html = '';
@@ -1169,19 +1180,17 @@ function renderHomeCalendar() {
 
         const dayEvents = pickupsByDate[currentISO] || [];
         const isChosenInRequest = dayEvents.length > 0;
-        const holidayName = HOLIDAY_DATES[currentISO] || '';
-        const count = availability[currentISO] || 0;
-        const isFullyBooked = count >= MAX_BOOKINGS_PER_DAY;
+        const status = calendarDayStatus(currentISO, todayISO, firstPickup);
+        const { holiday: holidayName, open, count, left, badges } = status;
+        const isFullyBooked = left === 0;
         const cancelled = isChosenInRequest && dayEvents.every(ev => ev.status === 'Cancelled');
         const hasReady = isChosenInRequest && !isFullyBooked && dayEvents.some(ev => ev.isReady);
 
-        const reasons = closedDayReasons(currentISO, todayISO);
-        const open = reasons.length === 0;
         const interactive = open || tapCalendar.matches;
         const classes = ['calendar-day'];
         if (!open) classes.push('closed');
         if (interactive) classes.push('clickable-day');
-        if (!tapCalendar.matches && (!open || count > 0 || isChosenInRequest)) classes.push('has-hint');
+        if (!tapCalendar.matches && (badges.length || count > 0 || isChosenInRequest)) classes.push('has-hint');
         if (currentISO === todayISO) classes.push('today');
         if (selectedCalendarISO === currentISO) classes.push('selected-day');
 
@@ -1198,17 +1207,16 @@ function renderHomeCalendar() {
             classes.push('has-pickup'); // Blue
         }
 
-        const left = Math.max(0, MAX_BOOKINGS_PER_DAY - count);
         const label = holidayName || (cancelled ? 'Cancelled' : dayEvents.length > 1 ? `${dayEvents.length} requests` : dayEvents[0]?.label);
         const capacity = open && countsLoaded ? (left ? `${left} left` : 'Full') : '';
         const details = open ? [
-            countsLoaded && count > 0 ? `${count} / ${MAX_BOOKINGS_PER_DAY} booked · ${left ? capacity : 'Fully booked'}` : capacity,
+            countsLoaded && count > 0 ? `${count} / ${MAX_BOOKINGS_PER_DAY} booked · ${left} left` : capacity,
             label,
             dayEvents.length === 1 && dayEvents[0].time
-        ] : [
-            ...reasons, ...dayEvents.map(ev => `${ev.label} · ${ev.time} · ${ev.status}`)
-        ];
-        const description = [formatReadableDate(currentISO), ...details].filter(Boolean).join('\n');
+        ].filter(Boolean) : dayEvents.map(ev => `${ev.label} · ${ev.time} · ${ev.status}`);
+        dayInfo[currentISO] = { status, details };
+        const description = [formatReadableDate(currentISO), ...badges.map(b => b.label), holidayName, ...details]
+            .filter(Boolean).join('\n');
         const tag = interactive ? 'button' : 'div';
         html += `
             <${tag} ${interactive ? 'type="button" aria-haspopup="dialog"' : 'tabindex="0" role="group"'} class="${classes.join(' ')}"
@@ -1224,18 +1232,19 @@ function renderHomeCalendar() {
     gridEl.innerHTML = html;
 
     gridEl.querySelectorAll('.has-hint').forEach(cell => {
+        const preview = () => showDayHint(cell, dayInfo[cell.dataset.date]);
         cell.onpointerenter = event => {
-            if (event.pointerType !== 'touch') showDayHint(cell);
+            if (event.pointerType !== 'touch') preview();
         };
         cell.onpointerleave = event => {
             if (event.pointerType !== 'touch') hideDayHint();
         };
         cell.onfocus = () => {
-            if (cell.matches('.closed, :focus-visible')) showDayHint(cell);
+            if (cell.matches('.closed, :focus-visible')) preview();
         };
         cell.onblur = hideDayHint;
         cell.onpointerdown = event => {
-            if (event.pointerType === 'touch' && cell.classList.contains('closed')) showDayHint(cell);
+            if (event.pointerType === 'touch' && cell.classList.contains('closed')) preview();
         };
     });
 
@@ -1248,7 +1257,7 @@ function renderHomeCalendar() {
                 el.classList.remove('selected-day');
             });
             dayEl.classList.add('selected-day');
-            showCalendarDayDetails(isoDate, pickupsByDate[isoDate] || []);
+            showCalendarDayDetails(isoDate, pickupsByDate[isoDate] || [], dayInfo[isoDate].status);
         });
     });
 }

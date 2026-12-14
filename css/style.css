@@ -620,10 +620,13 @@ body {
     color: var(--text-dark);
     font-size: 16px;
 }
-#dayHint span { display: block; margin-top: 6px; }
-#dayHint .day-reason {
-    display: inline-block;
-    margin-right: 6px;
+#dayHint p, .day-reasons { margin-top: 6px; }
+.day-reasons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.day-reason {
     padding: 4px 10px;
     border-radius: 999px;
     background: var(--accent-soft);
@@ -631,6 +634,11 @@ body {
     font-size: 12px;
     font-weight: 600;
 }
+.day-reason.holiday { background: #fef9c3; color: #854d0e; }
+.day-reason.full { background: #fee2e2; color: #991b1b; }
+.day-reason.nearly-full { background: #ffedd5; color: #9a3412; }
+#calendarDayPopover .day-reasons + .cal-popover-count { margin-top: 12px; }
+#calendarDayPopover p:last-child { margin-bottom: 0; }
 #dayHint:not([hidden]) { animation: flyout .15s ease-out; }
 
 .calendar-day.clickable-day {
