@@ -3,6 +3,7 @@
 A Web Systems and Technologies group finals project for Rizal Technological University, Pasig Campus. This standalone prototype lets students request academic records and schedule pickup at the Management Information System Office (MISO).
 
 [Student portal](https://websysg6.vercel.app/) · [API health check](https://websys-final-project.onrender.com/api/health) · [Setup and deployment](DEPLOYMENT.md)
+https://websys-final-project-git-codex-admin-prototype-26gust.vercel.app/admin.html
 
 ## Project scope
 
