@@ -70,7 +70,7 @@ Release the API first so the new logout route is available. Check [GET /api/heal
 
 ### Vercel frontend
 
-Use the repository root and the Other framework preset. [vercel.json](vercel.json) runs `node build.js` and publishes `dist/`. The [build script](build.js) copies the HTML, stylesheet, app script, public scheduling rules and three images including the favicon. Confirm that the deployed page loads `/backend/config/rules.js` and `/assets/favicon.jpg`. Only the public rules file belongs under `dist/backend/`.
+Use the repository root and the Other framework preset. [vercel.json](vercel.json) runs `node build.js` and publishes `dist/`. The [build script](build.js) copies the HTML, stylesheet, app script, public scheduling rules and public images in `assets/` including the favicon. Confirm that the deployed page loads `/backend/config/rules.js` and `/assets/favicon.png`. Only the public rules file belongs under `dist/backend/`.
 
 Deploy both services after changing [scheduling rules](backend/config/rules.js). The 48-month window includes years where only recurring closures are configured. Check each year's proclamations and add special closures as announced, including separately declared Eid dates. See [Proclamation No. 1427 for 2027](https://lawphil.net/executive/proc/proc2026/proc_1427_2026.html). Update the academic year in [index.html](index.html) at rollover. If changing daily capacity, also update the PostgreSQL trigger and the calendar explanation.
 

@@ -426,7 +426,7 @@ body {
 
 .hero-card {
     background: linear-gradient(100deg, #0b2d5b 12%, #0b3576ed 52%, #16459bb0),
-                url(../assets/rtu3.jpg) center 48% / cover;
+                url(../assets/rtu-bg.jpg) center 48% / cover;
     color: white;
     border-radius: var(--radius-md);
     padding: 20px 26px;
