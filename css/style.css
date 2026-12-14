@@ -1006,7 +1006,7 @@ body {
     font-size: 20px;
     color: var(--text-muted);
     cursor: pointer;
-    transition: transform 0.2s;
+    transition: transform 0.2s, background-color .16s, color .16s;
 }
 
 .request-row.expanded .row-chevron-btn {
@@ -1285,7 +1285,17 @@ body {
     cursor: pointer;
     border-radius: 8px;
 }
-.icon-button:hover { background: var(--accent-soft); }
+.icon-button, .cal-popover-close {
+    transition: background-color .16s ease, color .16s ease, border-color .16s ease;
+}
+.row-chevron-btn, .cal-popover-close { border-radius: 6px; }
+.row-chevron-btn { width: 28px; height: 28px; }
+.icon-button:hover, .row-chevron-btn:hover, .cal-popover-close:hover {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+}
+.document-card .icon { transition: color .16s; }
+.document-card:hover .icon { color: var(--primary); }
 button:focus-visible { outline: 3px solid #579bf9; outline-offset: 1px; }
 .password-field { position: relative; }
 #password { padding-right: 46px; }
@@ -1323,6 +1333,14 @@ button:focus-visible { outline: 3px solid #579bf9; outline-offset: 1px; }
 #menuToggle .direction { transform-origin: 15.5px 12px; transition: transform .18s; }
 .compact #menuToggle .direction { transform: rotate(180deg); }
 @media (min-width: 801px) {
+    .sidebar {
+        overflow-x: hidden;
+        transition: width .22s ease-in-out, padding-inline .22s ease-in-out;
+    }
+    .sidebar-brand, .nav-item, .sidebar-footer { white-space: nowrap; }
+    .sidebar-brand .logo-small { flex-shrink: 0; }
+    .sidebar .brand-text { min-width: 0; overflow: hidden; }
+    .sidebar .nav-item { overflow: hidden; }
     .compact .sidebar-brand { flex-direction: column; padding-bottom: 12px; }
     .compact #menuToggle { margin-inline: auto; }
     .compact .sidebar { width: 78px; padding-inline: 12px; }
@@ -1438,6 +1456,7 @@ dialog p { margin: 12px 0; font-size: 14px; color: var(--text-body); }
     place-items: center;
     cursor: wait;
 }
+.loading-schedule ~ #busy:not([hidden]) { display: none; }
 #busy span {
     display: flex;
     align-items: center;
@@ -1481,9 +1500,24 @@ dialog p { margin: 12px 0; font-size: 14px; color: var(--text-body); }
     #openMenu { display: grid; }
     #closeMenu { display: grid; margin-left: auto; color: white; }
     #closeMenu:hover { background: #22457a; }
-    .sidebar { position: fixed; left: 0; z-index: 12; visibility: hidden; }
-    .drawer-open .sidebar { visibility: visible; }
-    .drawer-open #shade {
+    .sidebar {
+        position: fixed;
+        left: 0;
+        z-index: 12;
+        transform: translateX(-100%);
+        visibility: hidden;
+        transition: transform .22s ease, visibility 0s .22s;
+    }
+    #bookingScreen:not(.drawer-open) :is(#shade, .sidebar) { pointer-events: none; }
+    .drawer-open .sidebar {
+        transform: translateX(0);
+        visibility: visible;
+        transition-delay: 0s;
+    }
+    #shade {
+        visibility: hidden;
+        opacity: 0;
+        transition: opacity .22s ease, visibility 0s .22s;
         display: block;
         position: fixed;
         inset: 0 0 0 244px;
@@ -1491,6 +1525,7 @@ dialog p { margin: 12px 0; font-size: 14px; color: var(--text-body); }
         border: none;
         z-index: 11;
     }
+    .drawer-open #shade { opacity: 1; visibility: visible; transition-delay: 0s; }
     body:has(.drawer-open), body:has(dialog[open]) { overflow: hidden; }
     .topbar { padding: 0 12px; }
     .breadcrumb span:not(.breadcrumb-current) { display: none; }
@@ -1549,6 +1584,56 @@ dialog p { margin: 12px 0; font-size: 14px; color: var(--text-body); }
     .request-row td:last-child { grid-column: 2; grid-row: 1 / 4; }
     .request-detail-box { gap: 10px; }
     .tracker { font-size: 11px; }
+}
+/* Loading placeholders keep the active layout in place while data arrives. */
+.visually-hidden {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+@keyframes shimmer {
+    from { background-position: 100% 0; }
+    to { background-position: 0 0; }
+}
+
+#loginForm[aria-busy] :is(label, input),
+.loading-schedule :is(.stat-value, #homeCalendarGrid .calendar-day, #appointmentRequestSelect, #nextPickup),
+.loading-schedule :is(.table-responsive, #updates, #appointmentsList)::before {
+    color: transparent;
+    background: linear-gradient(105deg, #e6ebf1 35%, #f5f7fa 50%, #e6ebf1 65%) 100% 0 / 220% 100%;
+    animation: shimmer 1.45s linear infinite;
+    border-color: transparent;
+    box-shadow: none;
+    outline: none;
+}
+#loginForm[aria-busy] label { width: 36%; white-space: nowrap; border-radius: 5px; }
+#loginForm[aria-busy] input::placeholder { color: transparent; }
+#loginForm[aria-busy] #togglePassword,
+.loading-schedule :is(#homeCalendarGrid .calendar-day > *, #unread) { visibility: hidden; }
+.loading-schedule .stat-value { border-radius: 6px; min-width: 2ch; }
+.loading-schedule #nextPickup {
+    width: min(300px, 65vw);
+    max-width: 100%;
+    height: 1.4em;
+    border-radius: 5px;
+    opacity: .45;
+    overflow: hidden;
+}
+.loading-schedule #appointmentRequestSelect { appearance: none; }
+.loading-schedule :is(.table-responsive, #updates, #appointmentsList) > * { display: none; }
+.loading-schedule :is(.table-responsive, #updates, #appointmentsList)::before {
+    content: "";
+    display: block;
+    margin: 4px 16px;
+    height: 216px;
+    /* Three rows, each with an icon, title, short detail and status. */
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='72'%3E%3Crect y='17' width='36' height='36' rx='6'/%3E%3Crect x='48' y='18' width='52%25' height='14' rx='4'/%3E%3Crect x='48' y='40' width='30%25' height='10' rx='4'/%3E%3Crect x='80%25' y='27' width='20%25' height='16' rx='5'/%3E%3C/svg%3E") 0 0 / 100% 72px repeat-y;
 }
 @media (prefers-reduced-motion: reduce) {
     *, *::before { animation: none !important; transition: none !important; }

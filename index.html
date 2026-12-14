@@ -131,8 +131,8 @@
                             <span id="unread" hidden></span>
                         </button>
                         <section popover id="notifications" aria-label="Notifications">
-                            <header><h2>Notifications</h2><button id="markRead" class="btn-link">Mark all as read</button></header>
-                            <div id="updates"></div>
+                            <header><h2>Notifications</h2><button id="markRead" data-schedule class="btn-link">Mark all as read</button></header>
+                            <div id="updates" data-schedule></div>
                         </section>
                 </div>
             </header>
@@ -148,12 +148,12 @@
                         <div class="hero-text">
                             <div id="currentDateDisplay"></div>
                             <h1>Welcome, <span id="welcomeUserName"></span>!</h1>
-                            <p id="nextPickup">Loading pickup schedule…</p>
+                            <p id="nextPickup" data-schedule>Loading pickup schedule…</p>
                         </div>
                         <button id="newRequest" class="btn-primary">＋ Request a document</button>
                     </div>
 
-                    <div class="stats-grid">
+                    <div class="stats-grid" data-schedule>
                         <div class="stat-card">
                             <span class="stat-label">Total requests</span>
                             <strong id="statTotalRequests" class="stat-value">00</strong>
@@ -170,7 +170,7 @@
                         </div>
                     </div>
 
-                    <div class="dashboard-calendar-card">
+                    <div class="dashboard-calendar-card" data-schedule>
                         <div class="calendar-header">
                             <div>
                                 <h3>Pickup calendar</h3>
@@ -401,7 +401,7 @@
                             <h2>All requests</h2>
                         </div>
 
-                        <div class="table-responsive">
+                        <div class="table-responsive" data-schedule>
                             <table class="requests-table">
                                 <thead>
                                     <tr>
@@ -433,7 +433,7 @@
                         <!-- Schedule a Document Pickup Form -->
                         <div class="card">
                             <h2>Reschedule a pickup</h2>
-                            <form id="appointmentForm">
+                            <form id="appointmentForm" data-schedule>
                                 <div class="form-group">
                                     <label for="appointmentRequestSelect">Document request</label>
                                     <select id="appointmentRequestSelect" name="requestId" required>
@@ -458,7 +458,7 @@
                         <!-- Scheduled Pickups List -->
                         <div class="card">
                             <h2>Your scheduled pickups</h2>
-                            <div id="appointmentsList" class="scheduled-pickups-list">
+                            <div id="appointmentsList" data-schedule class="scheduled-pickups-list">
                                 <!-- Populated dynamically by js/app.js (cards with Reschedule & Cancel pickup actions) -->
                             </div>
 
@@ -484,6 +484,7 @@
             </div>
         </form>
     </dialog>
+    <div id="loadingStatus" class="visually-hidden" role="status"></div>
     <div id="toast" role="status" hidden></div>
     <div id="busy" role="status" hidden><span></span></div>
     <script src="js/app.js"></script>

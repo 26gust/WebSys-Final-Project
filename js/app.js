@@ -34,6 +34,7 @@ let appointments = [];
 let selectedDoc = null;
 let currentStep = 1;
 const CALENDAR_MONTHS = 48;
+const HISTORY_MONTHS = 3;
 let calendarMonth = todayISODate().slice(0, 7);
 let requestedDate = '';
 let countsLoaded = false;
@@ -267,7 +268,10 @@ async function handleLogin(e) {
 
     clearLoginError();
     if (submitBtn.disabled) return;
-    setBusy('Logging in…');
+    const form = e.currentTarget;
+    form.setAttribute('aria-busy', 'true');
+    form.inert = true;
+    byId('loadingStatus').textContent = 'Logging in…';
     submitBtn.disabled = true;
     submitBtn.textContent = 'Logging in...';
 
@@ -296,7 +300,7 @@ async function handleLogin(e) {
             showPassword(false);
             byId('loginForm').reset();
             switchView('homeView', 'Home');
-            await loadUserData();
+            loadUserData();
         } else {
             errorEl.textContent = data.message || 'Invalid credentials';
             errorEl.classList.add('show');
@@ -305,13 +309,20 @@ async function handleLogin(e) {
         errorEl.textContent = 'Connection error. Please try again.';
         errorEl.classList.add('show');
     } finally {
-        setBusy();
+        form.removeAttribute('aria-busy');
+        form.inert = false;
+        if (!currentUser) {
+            byId('loadingStatus').textContent = '';
+            byId('password').focus();
+        }
         submitBtn.disabled = false;
         submitBtn.textContent = 'Login';
     }
 }
 
 function handleLogout() {
+    loadSequence++;
+    setScheduleLoading(false);
     closeMenu();
     byId('notifications').hidePopover();
     byId('cancelDialog').close();
@@ -360,7 +371,7 @@ function loadUserData() {
     byId('userName').title = fullName;
     document.getElementById('sidebarAvatar').textContent = initials;
 
-    return loadAppointments();
+    return loadAppointments({ showLoading: true });
 }
 
 function switchView(viewId, breadcrumbText) {
@@ -530,7 +541,7 @@ async function handleRequestSubmit(e) {
             byId('requestSearchInput').value = '';
             byId('requestStatusFilter').value = 'all';
             switchView('myRequestsView', 'My Requests');
-            await loadAppointments();
+            await loadAppointments({ showLoading: true });
             if (currentUser) notify(`Request approved. Pickup on ${formatReadableDate(pickupDate)}, ${timeRange(timeSlot)}.`);
         } else {
             if (response.status === 409) {
@@ -562,10 +573,21 @@ function normalizeAppointment(apt) {
     };
 }
 
+function setScheduleLoading(loading) {
+    byId('bookingScreen').classList.toggle('loading-schedule', loading);
+    byId('loadingStatus').textContent = loading ? 'Loading requests and pickup availability…' : '';
+    for (const region of document.querySelectorAll('[data-schedule]')) {
+        region.inert = loading;
+        region.setAttribute('aria-busy', String(loading));
+    }
+}
+
 let loadSequence = 0;
-async function loadAppointments() {
+async function loadAppointments({ showLoading = false } = {}) {
     if (!currentUser) return;
     const sequence = ++loadSequence;
+    // Keep existing content visible on background refreshes (e.g. tab focus).
+    if (showLoading) setScheduleLoading(true);
     const student = currentUser.studentNumber;
     const options = { headers: getAuthHeaders() };
     try {
@@ -596,7 +618,10 @@ async function loadAppointments() {
         countsLoaded = false;
         byId('nextPickup').textContent = 'Could not refresh your schedule. Reload to retry.';
         renderHomeCalendar();
+        notify('Could not refresh your requests. Reload to retry.');
         console.error('Failed to load appointments:', error);
+    } finally {
+        if (sequence === loadSequence) setScheduleLoading(false);
     }
 }
 
@@ -746,7 +771,7 @@ async function saveAppointment(id, changes) {
         const data = await response.json().catch(() => ({}));
         throw new Error(data.message || 'Could not update the request.');
     }
-    await loadAppointments();
+    await loadAppointments({ showLoading: true });
 }
 
 function renderAppointmentsView() {
@@ -1004,12 +1029,20 @@ function showCalendarDayDetails(iso, events) {
 
 function updateMonthControls() {
     const current = todayISODate().slice(0, 7);
-    const history = new Set(appointments.map(apt => apt.pickupDate.slice(0, 7)).filter(month => month < current));
-    const months = [...history].sort();
-    const start = new Date(current + '-01T00:00:00Z');
-    for (let i = 0; i < CALENDAR_MONTHS; i++) {
-        months.push(start.toISOString().slice(0, 7));
-        start.setUTCMonth(start.getUTCMonth() + 1);
+    // Include intervening months only as far back as the oldest recent pickup.
+    const cursor = new Date(current + '-01T00:00:00Z');
+    cursor.setUTCMonth(cursor.getUTCMonth() - HISTORY_MONTHS);
+    const cutoff = cursor.toISOString().slice(0, 7);
+    let first = current;
+    for (const apt of appointments) {
+        const month = apt.pickupDate.slice(0, 7);
+        if (month >= cutoff && month < first) first = month;
+    }
+    const months = [];
+    for (let i = -HISTORY_MONTHS; i < CALENDAR_MONTHS; i++) {
+        const month = cursor.toISOString().slice(0, 7);
+        if (month >= first) months.push(month);
+        cursor.setUTCMonth(cursor.getUTCMonth() + 1);
     }
     if (!months.includes(calendarMonth)) calendarMonth = current;
     const index = months.indexOf(calendarMonth);
