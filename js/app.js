@@ -68,8 +68,7 @@ function syncMenu() {
     const expanded = !shell.classList.contains('compact');
     const toggle = byId('menuToggle');
     toggle.setAttribute('aria-expanded', expanded);
-    toggle.title = toggle.ariaLabel = expanded ? 'Collapse sidebar' : 'Pin sidebar open';
-    toggle.setAttribute('aria-pressed', expanded);
+    toggle.title = toggle.ariaLabel = expanded ? 'Collapse sidebar' : 'Expand sidebar';
     byId('openMenu').setAttribute('aria-expanded', open);
     document.querySelector('.main-wrapper').inert = open;
     if (open) document.querySelector('.nav-item.active').focus();
@@ -132,22 +131,7 @@ function initEventListeners() {
     for (const id of ['preferredTimeSlot', 'appointmentTimeSlot']) {
         for (const start of slots) byId(id).add(new Option(timeRange(start), start, start === '10:00 AM', start === '10:00 AM'));
     }
-    const sidebar = byId('sidebar');
-    const previewSidebar = show => {
-        sidebar.classList.toggle('preview', show && !mobileLayout.matches && byId('bookingScreen').classList.contains('compact'));
-    };
-    sidebar.onpointerenter = event => {
-        if (event.pointerType === 'mouse') previewSidebar(true);
-    };
-    sidebar.onpointerleave = () => previewSidebar(sidebar.matches(':has(:focus-visible)'));
-    sidebar.onfocusin = event => {
-        if (event.target.matches(':focus-visible')) previewSidebar(true);
-    };
-    sidebar.onfocusout = event => {
-        if (!sidebar.contains(event.relatedTarget) && !sidebar.matches(':hover')) previewSidebar(false);
-    };
     byId('menuToggle').onclick = () => {
-        previewSidebar(false);
         byId('bookingScreen').classList.toggle('compact');
         syncMenu();
     };
@@ -161,12 +145,11 @@ function initEventListeners() {
         byId('toast').hidden = true;
         expireNotifications();
     };
-    mobileLayout.onchange = () => { previewSidebar(false); closeMenu(); syncMenu(); };
+    mobileLayout.onchange = () => { closeMenu(); syncMenu(); };
     syncMenu();
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape') {
             hideDayHint();
-            previewSidebar(false);
             closeMenu();
         }
     });
@@ -351,7 +334,6 @@ async function handleLogin(e) {
 }
 
 function handleLogout() {
-    byId('sidebar').classList.remove('preview');
     loadSequence++;
     setScheduleLoading(false);
     closeMenu();
@@ -648,6 +630,7 @@ async function loadAppointments({ showLoading = false } = {}) {
         if (!currentUser || sequence !== loadSequence) return;
         availability = {};
         countsLoaded = false;
+        byId('nextPickup').classList.remove('upcoming');
         byId('nextPickup').textContent = 'Could not refresh your schedule. Reload to retry.';
         renderHomeCalendar();
         notify('Could not refresh your requests. Reload to retry.');
@@ -661,6 +644,7 @@ function renderDashboardStats() {
     const next = appointments.filter(a => a.pickupDate >= todayISODate() &&
         !['Completed', 'Cancelled'].includes(getAppointmentStatus(a)))
         .sort((a, b) => a.pickupDate.localeCompare(b.pickupDate) || slots.indexOf(a.pickup_time) - slots.indexOf(b.pickup_time))[0];
+    byId('nextPickup').classList.toggle('upcoming', Boolean(next));
     byId('nextPickup').textContent = next
         ? `Next pickup · ${next.documentType} · ${formatShortDate(next.pickupDate)} · ${timeRange(next.pickup_time)}`
         : 'No upcoming pickups scheduled.';
@@ -1037,13 +1021,24 @@ function hideDayHint() {
 
 function showDayHint(cell) {
     const hint = byId('dayHint');
-    hint.textContent = cell.ariaLabel;
+    const [date, ...lines] = cell.ariaLabel.split('\n');
+    const title = document.createElement('strong');
+    title.textContent = date;
+    hint.replaceChildren(title);
+    for (const line of lines) {
+        const detail = document.createElement('span');
+        if (line === 'Past date' || line === 'Weekend') detail.className = 'day-reason';
+        detail.textContent = line;
+        hint.append(detail);
+    }
     hint.hidden = false;
     const rect = cell.getBoundingClientRect();
     const left = rect.left + (rect.width - hint.offsetWidth) / 2;
+    const below = rect.bottom + 8;
     const above = rect.top - hint.offsetHeight - 8;
+    const top = below + hint.offsetHeight <= innerHeight - 8 ? below : above;
     hint.style.left = Math.max(8, Math.min(left, innerWidth - hint.offsetWidth - 8)) + 'px';
-    hint.style.top = (above > 58 ? above : rect.bottom + 8) + 'px';
+    hint.style.top = Math.max(8, top) + 'px';
 }
 
 function showCalendarDayDetails(iso, events) {

@@ -222,17 +222,25 @@ body {
 
 .sidebar-nav {
     flex: 1;
-    margin-top: 24px;
+    margin-top: 6px;
+}
+
+.menu-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 40px;
+    margin-bottom: 6px;
 }
 
 .nav-section-label {
+    text-transform: uppercase;
     display: block;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.9px;
     color: rgba(255, 255, 255, 0.5);
     padding: 0 12px;
-    margin-bottom: 10px;
 }
 
 .nav-list {
@@ -433,6 +441,7 @@ body {
 }
 
 .hero-text p { font-size: 14px; }
+#nextPickup.upcoming { font-size: clamp(14px, 1.2vw, 16px); font-weight: 600; }
 #currentDateDisplay { font-size: 13px; color: #c8dfff; }
 #newRequest.btn-primary { background: white; color: var(--primary); border: none; flex: none; }
 #newRequest.btn-primary:hover { background: #e5eeff; }
@@ -589,19 +598,33 @@ body {
 #dayHint {
     position: fixed;
     z-index: 15;
-    padding: 10px 14px;
-    width: max-content;
-    max-width: min(270px, 92vw);
-    border-radius: 9px;
-    background: var(--bg-sidebar);
-    color: white;
-    white-space: pre-line;
-    font-size: 13px;
-    line-height: 1.5;
-    box-shadow: var(--shadow-md);
+    width: min(280px, 92vw);
+    padding: 14px 16px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: white;
+    color: var(--text-body);
+    font-size: 14px;
+    line-height: 1.45;
+    box-shadow: 0 10px 28px rgb(15 23 42 / 15%);
     pointer-events: none;
 }
-#dayHint::first-line { font-weight: 700; }
+#dayHint strong {
+    display: block;
+    color: var(--text-dark);
+    font-size: 16px;
+}
+#dayHint span { display: block; margin-top: 6px; }
+#dayHint .day-reason {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 600;
+}
 #dayHint:not([hidden]) { animation: flyout .15s ease-out; }
 
 .calendar-day.clickable-day {
@@ -1347,36 +1370,36 @@ button:focus-visible { outline: 3px solid #579bf9; outline-offset: 1px; }
     color: #d2e2f7;
     width: 40px;
     height: 40px;
-    margin-left: 7px;
 }
 #menuToggle:hover { background: #22457a; }
 #menuToggle .direction { transform-origin: 15.5px 12px; transition: transform .18s; }
 .compact #menuToggle .direction { transform: rotate(180deg); }
 @media (min-width: 801px) {
-    /* Hover previews float above the workspace. Only pinning changes its width. */
     .sidebar {
         position: fixed;
         inset: 0 auto 0 0;
         z-index: 10;
         overflow-x: hidden;
         padding: 20px 12px 12px;
-        transition: width .18s ease-out, box-shadow .18s ease-out;
+        transition: width .18s ease-out;
     }
     .main-wrapper { margin-left: 244px; transition: margin-left .18s ease-out; }
     .compact .main-wrapper { margin-left: 78px; }
     .sidebar-brand, .nav-item, .sidebar-footer { white-space: nowrap; }
-    .sidebar-brand, .user-profile { width: 220px; padding-inline: 6px; }
+    .sidebar-brand, .user-profile { padding-inline: 6px; overflow: hidden; }
+    .sidebar-brand .logo-small { flex: none; }
+    .compact .menu-heading { justify-content: center; }
+    .compact .nav-section-label { display: none; }
     .sidebar .nav-item, .sidebar #logoutBtn {
         justify-content: flex-start;
         padding-inline: 16px;
         overflow: hidden;
     }
-    .sidebar :is(.nav-item span, .nav-section-label, .brand-text, .user-meta, #logoutBtn span) {
+    .sidebar :is(.nav-item span, .brand-text, .user-meta, #logoutBtn span) {
         transition: opacity .12s ease .05s;
     }
-    .compact .sidebar:not(.preview) { width: 78px; }
-    .compact .sidebar.preview { box-shadow: 8px 0 20px #0b22442b; }
-    .compact .sidebar:not(.preview) :is(.nav-item span, .nav-section-label, .brand-text, .user-meta, #logoutBtn span) {
+    .compact .sidebar { width: 78px; }
+    .compact .sidebar :is(.nav-item span, .brand-text, .user-meta, #logoutBtn span) {
         opacity: 0;
         visibility: hidden;
         transition: opacity .1s, visibility 0s .1s;
