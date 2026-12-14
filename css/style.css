@@ -53,7 +53,7 @@ body {
     min-height: 100vh;
     background:
         linear-gradient(120deg, rgba(11, 34, 68, 0.62) 0%, rgba(11, 34, 68, 0.35) 100%),
-        url(../assets/rtu3.jpg) center / cover no-repeat;
+        url(../assets/rtu-bg.jpg) center / cover no-repeat;
 }
 
 #bookingScreen.screen.active {
