@@ -189,8 +189,8 @@ body {
 .sidebar-brand {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 4px 8px 24px;
+    gap: 8px;
+    padding: 4px 0 24px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 
@@ -677,10 +677,12 @@ body {
     background: #e4ebf4;
     height: 4px;
 }
-.meter i { display: block; height: 100%; background: #6499da; border-radius: inherit; }
+.meter i { display: block; height: 100%; background: #169454; border-radius: inherit; }
+.meter.nearly-full i { background: #e47712; }
+#calendarDayPopover .meter { height: 6px; }
+.calendar-day.cancelled-day .cal-event-pill { background: #e2e8f0; color: #475569; }
+.calendar-controls button:disabled { opacity: .35; cursor: default; pointer-events: none; }
 .fully-booked .capacity { color: #ab1717; }
-.fully-booked .meter { background: #dc2626; }
-.ready-pickup .meter i { background: #16a34a; }
 .calendar-day.today { border: 2px solid var(--accent); }
 
 .cal-popover-header {
@@ -706,25 +708,6 @@ body {
     font-size: 0.85rem;
     color: #334155;
     margin-bottom: 8px;
-}
-
-.cal-popover-bar {
-    height: 6px;
-    width: 100%;
-    background: #e2e8f0;
-    border-radius: 999px;
-    overflow: hidden;
-    margin-bottom: 10px;
-}
-
-.cal-popover-bar-fill {
-    height: 100%;
-    background: #2563eb;
-    border-radius: 999px;
-}
-
-.cal-popover-bar-fill.full {
-    background: #dc2626;
 }
 
 /* =========================================================
@@ -1306,11 +1289,21 @@ body {
 button:focus-visible { outline: 3px solid #579bf9; outline-offset: 1px; }
 .password-field { position: relative; }
 #password { padding-right: 46px; }
-#togglePassword { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); }
+#password:placeholder-shown + #togglePassword { display: none; }
+#togglePassword {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+}
+#togglePassword .icon { width: 18px; height: 18px; }
 #password[type=text] + button::after {
     position: absolute;
     content: "";
-    width: 23px;
+    width: 20px;
     height: 2px;
     background: currentColor;
     transform: rotate(45deg);
@@ -1318,8 +1311,20 @@ button:focus-visible { outline: 3px solid #579bf9; outline-offset: 1px; }
 .nav-item, #logoutBtn { display: flex; gap: 12px; align-items: center; font-family: inherit; }
 #logoutBtn { justify-content: center; }
 .nav-item.active { background: #22457a; box-shadow: inset 3px 0 #83baff; }
-#shade, #closeMenu { display: none; }
+#shade, #openMenu, #closeMenu { display: none; }
+#menuToggle {
+    flex: none;
+    color: #d2e2f7;
+    margin-left: auto;
+    width: 34px;
+    height: 34px;
+}
+#menuToggle:hover { background: #22457a; }
+#menuToggle .direction { transform-origin: 15.5px 12px; transition: transform .18s; }
+.compact #menuToggle .direction { transform: rotate(180deg); }
 @media (min-width: 801px) {
+    .compact .sidebar-brand { flex-direction: column; padding-bottom: 12px; }
+    .compact #menuToggle { margin-inline: auto; }
     .compact .sidebar { width: 78px; padding-inline: 12px; }
     .compact :is(.nav-item span, .nav-section-label, .brand-text, .user-meta, #logoutBtn span) { display: none; }
     .compact :is(.sidebar-brand, .nav-item, .user-profile) { justify-content: center; padding-inline: 0; }
@@ -1365,7 +1370,43 @@ button:focus-visible { outline: 3px solid #579bf9; outline-offset: 1px; }
 #notifications h2, dialog h2 { font-size: 18px; }
 #notifications button { margin: 0; font-size: 13px; }
 #notifications button:disabled { color: var(--text-muted); cursor: default; }
-#updates article { border-top: 1px solid var(--border); padding: 12px 16px; font-size: 14px; }
+#updates article {
+    position: relative;
+    border-top: 1px solid var(--border);
+    padding: 12px 52px 12px 16px;
+    font-size: 14px;
+}
+#notifications header { z-index: 1; }
+#updates .read-one {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1px solid #abc7ef;
+    background: white;
+    color: var(--accent);
+}
+#updates .read-one:hover:enabled { color: white; background: var(--accent); }
+#updates .read-one:disabled { background: transparent; border-color: transparent; opacity: .55; }
+#updates .read-one .icon { width: 18px; height: 18px; }
+@media (max-width: 415px) {
+    #updates article time { float: none; display: block; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    #notifications:popover-open { transform-origin: top right; animation: flyout .18s ease-out; }
+    #calendarDayPopover[open] { animation: flyout .18s ease-out; }
+    #calendarDayPopover[open]::backdrop { animation: shade-in .16s ease-out; }
+    .calendar-day.selected-day { animation: select-day .2s ease-out; }
+}
+@keyframes flyout {
+    from { opacity: 0; transform: translateY(-8px) scale(.96); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes shade-in { from { opacity: 0; } }
+@keyframes select-day { 50% { transform: scale(.94); } }
 #updates time { float: right; font-size: 11px; color: #50627a; }
 #updates p { margin-top: 3px; font-size: 13px; color: var(--text-body); }
 #updates .new { background: #eff6ff; box-shadow: inset 3px 0 var(--accent); }
@@ -1436,9 +1477,10 @@ dialog p { margin: 12px 0; font-size: 14px; color: var(--text-body); }
     .calendar-subtitle { max-width: 275px; }
 }
 @media (max-width: 800px) {
+    #menuToggle { display: none; }
+    #openMenu { display: grid; }
     #closeMenu { display: grid; margin-left: auto; color: white; }
     #closeMenu:hover { background: #22457a; }
-    .sidebar-brand { padding-inline: 0; gap: 8px; }
     .sidebar { position: fixed; left: 0; z-index: 12; visibility: hidden; }
     .drawer-open .sidebar { visibility: visible; }
     .drawer-open #shade {

@@ -33,8 +33,8 @@ let currentUser = null;
 let appointments = [];
 let selectedDoc = null;
 let currentStep = 1;
-let calendarDate = new Date(todayISODate() + 'T12:00:00');
-calendarDate.setDate(1);
+const CALENDAR_MONTHS = 48;
+let calendarMonth = todayISODate().slice(0, 7);
 let requestedDate = '';
 let countsLoaded = false;
 const byId = id => document.getElementById(id);
@@ -64,7 +64,11 @@ function setBusy(message = '') {
 function syncMenu() {
     const shell = byId('bookingScreen');
     const open = shell.classList.contains('drawer-open') && mobileLayout.matches;
-    byId('menuToggle').setAttribute('aria-expanded', mobileLayout.matches ? open : !shell.classList.contains('compact'));
+    const expanded = !shell.classList.contains('compact');
+    const toggle = byId('menuToggle');
+    toggle.setAttribute('aria-expanded', expanded);
+    toggle.title = toggle.ariaLabel = expanded ? 'Collapse sidebar' : 'Expand sidebar';
+    byId('openMenu').setAttribute('aria-expanded', open);
     document.querySelector('.main-wrapper').inert = open;
     if (open) document.querySelector('.nav-item.active').focus();
 }
@@ -73,7 +77,7 @@ function closeMenu() {
     if (byId('bookingScreen').classList.contains('drawer-open')) {
         byId('bookingScreen').classList.remove('drawer-open');
         syncMenu();
-        byId('menuToggle').focus();
+        byId('openMenu').focus();
     }
 }
 
@@ -104,7 +108,7 @@ let availability = {};
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
     setTodayDateDisplay();
-    setMinDateInputs();
+    setPickupDateBounds();
     initEventListeners();
     checkAuth();
     renderHomeCalendar();
@@ -114,6 +118,9 @@ function initEventListeners() {
     // Auth
     document.getElementById('loginForm')?.addEventListener('submit', handleLogin);
     document.getElementById('logoutBtn')?.addEventListener('click', handleLogout);
+    byId('password').addEventListener('input', event => {
+        if (!event.target.value) showPassword(false);
+    });
     byId('togglePassword').onclick = () => showPassword(byId('password').type === 'password');
     byId('purpose').onchange = () => {
         byId('otherField').hidden = byId('purpose').value !== 'Other';
@@ -123,7 +130,11 @@ function initEventListeners() {
         for (const start of slots) byId(id).add(new Option(timeRange(start), start, start === '10:00 AM', start === '10:00 AM'));
     }
     byId('menuToggle').onclick = () => {
-        byId('bookingScreen').classList.toggle(mobileLayout.matches ? 'drawer-open' : 'compact');
+        byId('bookingScreen').classList.toggle('compact');
+        syncMenu();
+    };
+    byId('openMenu').onclick = () => {
+        byId('bookingScreen').classList.add('drawer-open');
         syncMenu();
     };
     byId('shade').onclick = closeMenu;
@@ -135,7 +146,6 @@ function initEventListeners() {
         if (event.key === 'Escape') closeMenu();
     });
     byId('newRequest').onclick = () => switchView('requestView', 'Request Documents');
-    byId('markRead').onclick = () => renderNotifications(true);
     byId('calendarDayPopover').onclick = event => {
         if (event.target === event.currentTarget) closeCalendarPopover();
     };
@@ -144,7 +154,7 @@ function initEventListeners() {
         if (today === todayISODate()) return;
         today = todayISODate();
         setTodayDateDisplay();
-        setMinDateInputs();
+        setPickupDateBounds();
         if (currentUser) loadAppointments();
     }, 30000);
 
@@ -191,23 +201,6 @@ function initEventListeners() {
 
     // Appointments pickup scheduler form
     document.getElementById('appointmentForm')?.addEventListener('submit', handleSchedulePickup);
-
-    // Home Calendar navigation
-    const prevMonthBtn = document.getElementById('calPrevMonth');
-    const nextMonthBtn = document.getElementById('calNextMonth');
-    if (prevMonthBtn && nextMonthBtn) {
-        prevMonthBtn.addEventListener('click', () => {
-            calendarDate.setMonth(calendarDate.getMonth() - 1);
-            closeCalendarPopover();
-            renderHomeCalendar();
-        });
-        nextMonthBtn.addEventListener('click', () => {
-            calendarDate.setMonth(calendarDate.getMonth() + 1);
-            closeCalendarPopover();
-            renderHomeCalendar();
-        });
-    }
-
 }
 
 // =========================================================
@@ -324,6 +317,7 @@ function handleLogout() {
     byId('cancelDialog').close();
     byId('toast').hidden = true;
     byId('updates').replaceChildren();
+    byId('markRead').onclick = null;
     byId('unread').hidden = true;
     byId('requestSearchInput').value = '';
     byId('requestStatusFilter').value = 'all';
@@ -339,6 +333,7 @@ function handleLogout() {
     appointments = [];
     availability = {};
     selectedCalendarISO = null;
+    calendarMonth = todayISODate().slice(0, 7);
     closeCalendarPopover();
     renderDashboardStats();
     renderHomeCalendar();
@@ -834,11 +829,18 @@ function setTodayDateDisplay() {
     });
 }
 
-function setMinDateInputs() {
+// Use the Manila calendar month for both the calendar and date inputs.
+function calendarLimit() {
+    const [year, month] = todayISODate().split('-').map(Number);
+    return new Date(Date.UTC(year, month - 1 + CALENDAR_MONTHS, 0)).toISOString().slice(0, 10);
+}
+
+function setPickupDateBounds() {
     const todayStr = todayISODate();
     ['preferredPickupDate', 'selectedDate'].forEach(id => {
         const input = document.getElementById(id);
-        if (input) input.min = todayStr;
+        input.min = todayStr;
+        input.max = calendarLimit();
     });
 }
 
@@ -858,6 +860,7 @@ function earliestPickup(documentType) {
 }
 
 function pickupDateError(iso, documentType) {
+    if (iso > calendarLimit()) return `Latest pickup date is ${formatReadableDate(calendarLimit())}.`;
     if (isWeekend(iso) || HOLIDAY_DATES[iso]) return 'Pickup is only available on non-holiday weekdays.';
     const earliest = earliestPickup(documentType);
     if (iso < earliest) return `Earliest pickup date is ${formatReadableDate(earliest)}.`;
@@ -963,6 +966,14 @@ function closeCalendarPopover() {
     byId('calendarDayPopover').close();
 }
 
+function bookingMeter(count) {
+    if (!count || count >= MAX_BOOKINGS_PER_DAY) return '';
+    const nearlyFull = MAX_BOOKINGS_PER_DAY - count <= 2;
+    return `<span class="meter${nearlyFull ? ' nearly-full' : ''}" aria-hidden="true">
+                <i style="width:${100 * count / MAX_BOOKINGS_PER_DAY}%"></i>
+            </span>`;
+}
+
 function showCalendarDayDetails(iso, events) {
     selectedCalendarISO = iso;
     const dialog = byId('calendarDayPopover');
@@ -977,8 +988,8 @@ function showCalendarDayDetails(iso, events) {
             <button class="cal-popover-close" aria-label="Close date details">×</button>
         </div>
         ${closed || !countsLoaded ? `<p>${escapeHtml(closed || 'Availability unavailable')}</p>` : `
-            <div class="cal-popover-count"><strong>${count}</strong> / ${MAX_BOOKINGS_PER_DAY} Scheduled (${left} slots remaining)</div>
-            <div class="cal-popover-bar"><div class="cal-popover-bar-fill ${left ? '' : 'full'}" style="width:${100 * count / MAX_BOOKINGS_PER_DAY}%"></div></div>
+            <div class="cal-popover-count"><strong>${count}</strong> / ${MAX_BOOKINGS_PER_DAY} Scheduled (${left} slot${left === 1 ? '' : 's'} remaining)</div>
+            ${bookingMeter(count)}
             <p>${!left ? 'Fully booked' : eligible ? 'Available for pickup' : 'New requests need one working day.'}</p>`}
         ${events.map(ev => `<p><strong>${escapeHtml(ev.label)}</strong><br>${escapeHtml(ev.time)} · ${escapeHtml(ev.status)}</p>`).join('')}
         ${eligible ? '<button class="btn-primary btn-full">Request for this date</button>' : ''}
@@ -991,11 +1002,36 @@ function showCalendarDayDetails(iso, events) {
     dialog.showModal();
 }
 
+function updateMonthControls() {
+    const current = todayISODate().slice(0, 7);
+    const history = new Set(appointments.map(apt => apt.pickupDate.slice(0, 7)).filter(month => month < current));
+    const months = [...history].sort();
+    const start = new Date(current + '-01T00:00:00Z');
+    for (let i = 0; i < CALENDAR_MONTHS; i++) {
+        months.push(start.toISOString().slice(0, 7));
+        start.setUTCMonth(start.getUTCMonth() + 1);
+    }
+    if (!months.includes(calendarMonth)) calendarMonth = current;
+    const index = months.indexOf(calendarMonth);
+    function setTarget(button, target) {
+        button.disabled = !target;
+        button.onclick = target ? () => {
+            calendarMonth = target;
+            closeCalendarPopover();
+            renderHomeCalendar();
+        } : null;
+    }
+    setTarget(byId('calPrevMonth'), months[index - 1]);
+    setTarget(byId('calNextMonth'), months[index + 1]);
+}
+
 function renderHomeCalendar() {
     const gridEl = document.getElementById('homeCalendarGrid');
     const monthLabelEl = document.getElementById('calMonthYear');
     if (!gridEl || !monthLabelEl) return;
 
+    updateMonthControls();
+    const calendarDate = new Date(calendarMonth + '-01T12:00:00');
     const year = calendarDate.getFullYear();
     const month = calendarDate.getMonth();
 
@@ -1005,10 +1041,12 @@ function renderHomeCalendar() {
     });
 
     const pickupsByDate = {};
-    appointments.filter(apt => getAppointmentStatus(apt) !== 'Cancelled').forEach(apt => {
+    const historical = calendarMonth < todayISODate().slice(0, 7);
+    appointments.forEach(apt => {
         const dateStr = toISODate(apt.pickupDate);
-        if (!dateStr) return;
+        if (!dateStr.startsWith(calendarMonth)) return;
         const status = getAppointmentStatus(apt);
+        if (!historical && status === 'Cancelled') return;
         (pickupsByDate[dateStr] ||= []).push({
             label: formatDocumentLabel(apt.documentType),
             time: timeRange(apt.pickup_time),
@@ -1035,7 +1073,9 @@ function renderHomeCalendar() {
         const dayEvents = pickupsByDate[currentISO] || [];
         const isChosenInRequest = dayEvents.length > 0;
         const holidayName = HOLIDAY_DATES[currentISO] || '';
-        const isFullyBooked = (availability[currentISO] || 0) >= MAX_BOOKINGS_PER_DAY;
+        const count = availability[currentISO] || 0;
+        const isFullyBooked = count >= MAX_BOOKINGS_PER_DAY;
+        const cancelled = isChosenInRequest && dayEvents.every(ev => ev.status === 'Cancelled');
         const hasReady = isChosenInRequest && !isFullyBooked && dayEvents.some(ev => ev.isReady);
 
         const classes = ['calendar-day', 'clickable-day'];
@@ -1047,6 +1087,8 @@ function renderHomeCalendar() {
             classes.push('fully-booked'); // Red
         } else if (holidayName) {
             classes.push('holiday-day'); // Yellow automatically on holidays
+        } else if (cancelled) {
+            classes.push('cancelled-day');
         } else if (isChosenInRequest && hasReady) {
             classes.push('ready-pickup'); // Green
         } else if (isChosenInRequest) {
@@ -1055,8 +1097,8 @@ function renderHomeCalendar() {
 
         const open = !holidayName && !isWeekend(currentISO) && currentISO >= todayISO;
         if (!open) classes.push('closed');
-        const left = Math.max(0, MAX_BOOKINGS_PER_DAY - (availability[currentISO] || 0));
-        const label = holidayName || (dayEvents.length > 1 ? `${dayEvents.length} pickups` : dayEvents[0]?.label);
+        const left = Math.max(0, MAX_BOOKINGS_PER_DAY - count);
+        const label = holidayName || (cancelled ? 'Cancelled' : dayEvents.length > 1 ? `${dayEvents.length} requests` : dayEvents[0]?.label);
         const capacity = open && countsLoaded ? (left ? `${left} left` : 'Full') : '';
         html += `
             <button type="button" class="${classes.join(' ')}" data-date="${currentISO}"
@@ -1064,7 +1106,7 @@ function renderHomeCalendar() {
                 <span class="calendar-day-number">${day}</span>
                 ${label ? `<span class="cal-event-pill" title="${escapeHtml(label)}">${escapeHtml(label)}</span>` : ''}
                 ${capacity ? `<span class="capacity">${capacity}</span>
-                    <span class="meter"><i style="width:${100 * left / MAX_BOOKINGS_PER_DAY}%"></i></span>` : ''}
+                    ${bookingMeter(count)}` : ''}
             </button>
         `;
     }
@@ -1086,7 +1128,7 @@ function renderHomeCalendar() {
 
 // The API only returns the latest schedule. Compare with this browser's
 // previous snapshot to record changes, including moves back to an old slot.
-function renderNotifications(markRead = false) {
+function renderNotifications() {
     const key = 'rtu-updates:' + currentUser.studentNumber;
     let state;
     try {
@@ -1129,9 +1171,42 @@ function renderNotifications(markRead = false) {
         if (ready) add('Ready for pickup', detail);
     }
     log.splice(100);
-    if (markRead) log.forEach(item => item.read = true);
+    const stateToSave = { log, previous: snapshot, full: fullDates };
+    byId('updates').innerHTML = log.map(item => `
+        <article class="${item.read ? '' : 'new'}">
+            <button class="icon-button read-one" type="button"
+                    aria-label="Mark as read, ${escapeHtml(item.title)}" title="Mark as read">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12L10 17L19 7"/></svg>
+            </button>
+            <time>${escapeHtml(formatShortDate(item.date))}</time>
+            <strong>${escapeHtml(item.title)}</strong>
+            <p>${escapeHtml(item.detail)}</p>
+        </article>`).join('') || '<p class="empty-state">No notifications yet.</p>';
+    const checks = byId('updates').querySelectorAll('.read-one');
+    function markRead(button, index) {
+        log[index].read = true;
+        button.disabled = true;
+        button.title = button.ariaLabel = 'Read';
+        button.closest('article').classList.remove('new');
+    }
+    checks.forEach((button, index) => {
+        if (log[index].read) markRead(button, index);
+        button.onclick = () => {
+            markRead(button, index);
+            saveNotifications(key, stateToSave);
+        };
+    });
+    byId('markRead').onclick = () => {
+        checks.forEach(markRead);
+        saveNotifications(key, stateToSave);
+    };
+    saveNotifications(key, stateToSave);
+}
+
+function saveNotifications(key, state) {
+    const { log } = state;
     try {
-        localStorage.setItem(key, JSON.stringify({ log, previous: snapshot, full: fullDates }));
+        localStorage.setItem(key, JSON.stringify(state));
     } catch {
         notify('Could not save notification history on this device.');
     }
@@ -1140,10 +1215,4 @@ function renderNotifications(markRead = false) {
     byId('unread').textContent = unread;
     byId('bell').ariaLabel = unread ? `Notifications, ${unread} unread` : 'Notifications';
     byId('markRead').disabled = !unread;
-    byId('updates').innerHTML = log.map(item => `
-        <article class="${item.read ? '' : 'new'}">
-            <time>${escapeHtml(formatShortDate(item.date))}</time>
-            <strong>${escapeHtml(item.title)}</strong>
-            <p>${escapeHtml(item.detail)}</p>
-        </article>`).join('') || '<p class="empty-state">No notifications yet.</p>';
 }
