@@ -4,6 +4,7 @@
   "description": "RTU Pasig appointment booking backend API",
   "main": "server.js",
   "scripts": {
+    "test": "node --test",
     "start": "node server.js",
     "dev": "nodemon server.js"
   },

@@ -270,7 +270,8 @@ body {
 }
 
 .nav-item.active {
-    background: rgba(255, 255, 255, 0.16);
+    background: #22457a;
+    box-shadow: inset 3px 0 #83baff;
     color: #ffffff;
     font-weight: 600;
 }
@@ -1396,7 +1397,6 @@ button:focus-visible { outline: 3px solid #579bf9; outline-offset: 1px; }
 }
 .nav-item, #logoutBtn { display: flex; gap: 12px; align-items: center; font-family: inherit; }
 #logoutBtn { justify-content: center; }
-.nav-item.active { background: #22457a; box-shadow: inset 3px 0 #83baff; }
 #shade, #openMenu, #closeMenu { display: none; }
 #menuToggle {
     flex: none;

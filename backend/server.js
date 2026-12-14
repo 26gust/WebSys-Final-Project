@@ -2,6 +2,8 @@ const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
 
+if (!process.env.JWT_SECRET) throw new Error('Set JWT_SECRET before starting the API.');
+
 const authRoutes = require('./routes/auth');
 const appointmentRoutes = require('./routes/appointments');
 

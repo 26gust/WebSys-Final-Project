@@ -1,5 +1,14 @@
 backend/node_modules
-backend/.env
+backend/.env*
+backend/routes
+backend/utils
+backend/test
+backend/config/supabase.js
+backend/server.js
+backend/package*.json
 database
 .git
 *.md
+.env*
+dist
+backend/middleware

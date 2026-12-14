@@ -1,32 +1,6 @@
-const API_URL = 'https://websys-final-project.onrender.com/api';
-const MAX_BOOKINGS_PER_DAY = 10;
-// Keep in sync with backend/config/rules.js
-// Finals demo: one working day. Standard lead times are 5, 5 and 3 respectively.
-const PROCESSING_DAYS = { 'Student Registration Form': 1, 'Certificate of Enrollment': 1, 'Grade Slip': 1 };
-
-// Holidays (YYYY-MM-DD) — automatically highlighted in yellow on the calendar
-const HOLIDAY_DATES = {
-    '2026-01-01': "New Year's Day",
-    '2026-02-17': 'Chinese New Year',
-    '2026-02-25': 'EDSA People Power Anniversary',
-    '2026-04-02': 'Maundy Thursday',
-    '2026-04-03': 'Good Friday',
-    '2026-04-04': 'Black Saturday',
-    '2026-04-09': 'Araw ng Kagitingan',
-    '2026-05-01': 'Labor Day',
-    '2026-06-12': 'Independence Day',
-    '2026-08-21': 'Ninoy Aquino Day',
-    '2026-08-31': 'National Heroes Day',
-    '2026-11-01': "All Saints' Day",
-    '2026-11-02': "All Souls' Day",
-    '2026-11-30': 'Bonifacio Day',
-    '2026-12-08': 'Feast of the Immaculate Conception',
-    '2026-12-24': 'Christmas Eve',
-    '2026-12-25': 'Christmas Day',
-    '2026-12-30': 'Rizal Day',
-    '2026-12-31': 'Last Day of the Year',
-    '2027-01-01': "New Year's Day"
-};
+const API_URL = ['localhost', '127.0.0.1'].includes(location.hostname)
+    ? 'http://localhost:3000/api'
+    : 'https://websys-final-project.onrender.com/api';
 
 // State
 let currentUser = null;
@@ -34,18 +8,15 @@ let appointments = [];
 let selectedDoc = null;
 let currentStep = 1;
 let furthestStep = 1;
-const CALENDAR_MONTHS = 48;
 const HISTORY_MONTHS = 3;
-let calendarMonth = todayISODate().slice(0, 7);
+let calendarMonth = manilaDate().slice(0, 7);
 let requestedDate = '';
 let countsLoaded = false;
 const byId = id => document.getElementById(id);
 const mobileLayout = matchMedia('(max-width: 800px)');
 const tapCalendar = matchMedia('(max-width: 800px), (hover: none)');
-const slots = ['08:00 AM', '09:00 AM', '10:00 AM', '11:00 AM', '01:00 PM', '02:00 PM', '03:00 PM', '04:00 PM'];
-
 function timeRange(start = '10:00 AM') {
-    if (!slots.includes(start)) return start;
+    if (!TIME_SLOTS.includes(start)) return start;
     const hour = parseInt(start, 10);
     return hour === 11 ? '11:00 AM – 12:00 PM' : `${hour}:00–${hour + 1}:00 ${start.slice(-2)}`;
 }
@@ -126,14 +97,26 @@ function initEventListeners() {
     document.getElementById('loginForm')?.addEventListener('submit', handleLogin);
     byId('logoutBtn').onclick = async () => {
         if (!await confirmAction(byId('logoutDialog'), 'logout') || !currentUser) return;
+        const headers = getAuthHeaders();
         handleLogout();
         setBusy('Logging out…');
-        // Logout clears the local session immediately. Keep the transition visible.
-        setTimeout(() => {
+        try {
+            const [response] = await Promise.all([
+                fetch(`${API_URL}/auth/logout`, { method: 'POST', headers, signal: AbortSignal.timeout(8000) }),
+                new Promise(resolve => setTimeout(resolve, 450))
+            ]);
+            if (!response.ok && response.status !== 401) throw new Error();
+        } catch {
+            notify('Signed out on this device. Could not confirm server logout.');
+        } finally {
             setBusy();
             byId('studentNumber').focus();
-        }, 450);
+        }
     };
+    // Another tab changed accounts. Discard the previous profile and its open forms.
+    window.addEventListener('storage', event => {
+        if (event.key === 'token' || event.key === null) location.reload();
+    });
     byId('password').addEventListener('input', event => {
         if (!event.target.value) showPassword(false);
     });
@@ -143,7 +126,7 @@ function initEventListeners() {
         if (!byId('otherField').hidden) byId('otherPurpose').focus();
     };
     for (const id of ['preferredTimeSlot', 'appointmentTimeSlot']) {
-        for (const start of slots) byId(id).add(new Option(timeRange(start), start, start === '10:00 AM', start === '10:00 AM'));
+        for (const start of TIME_SLOTS) byId(id).add(new Option(timeRange(start), start, start === '10:00 AM', start === '10:00 AM'));
     }
     byId('menuToggle').onclick = () => {
         byId('bookingScreen').classList.toggle('compact');
@@ -177,10 +160,10 @@ function initEventListeners() {
     byId('calendarDayPopover').onclick = event => {
         if (event.target === event.currentTarget) closeCalendarPopover();
     };
-    let today = todayISODate();
+    let today = manilaDate();
     setInterval(() => {
-        if (today === todayISODate()) return;
-        today = todayISODate();
+        if (today === manilaDate()) return;
+        today = manilaDate();
         expireNotifications();
         setTodayDateDisplay();
         setPickupDateBounds();
@@ -232,6 +215,7 @@ function initEventListeners() {
     document.getElementById('requestSearchInput')?.addEventListener('input', renderRequestsTable);
 
     // Appointments pickup scheduler form
+    byId('appointmentRequestSelect').onchange = populatePickupFields;
     document.getElementById('appointmentForm')?.addEventListener('submit', handleSchedulePickup);
 }
 
@@ -249,7 +233,7 @@ function getAuthHeaders(extraHeaders = {}) {
     };
 }
 
-function forceSessionLogout(message = 'You were logged out because this account signed in on another browser.') {
+function forceSessionLogout(message = 'This session has ended. Please sign in again.') {
     handleLogout();
     const errorEl = document.getElementById('loginError');
     if (errorEl) {
@@ -370,7 +354,7 @@ function handleLogout() {
     appointments = [];
     availability = {};
     selectedCalendarISO = null;
-    calendarMonth = todayISODate().slice(0, 7);
+    calendarMonth = manilaDate().slice(0, 7);
     closeCalendarPopover();
     renderDashboardStats();
     renderHomeCalendar();
@@ -434,7 +418,6 @@ function switchView(viewId, breadcrumbText) {
 
 function openRequestWizard(card) {
     selectedDoc = {
-        id: card.dataset.docId,
         name: card.dataset.docName,
         days: card.querySelector('.doc-meta').textContent,
         fee: Number(card.dataset.docFee || 50)
@@ -567,8 +550,7 @@ async function handleRequestSubmit(e) {
             byId('requestSearchInput').value = '';
             byId('requestStatusFilter').value = 'all';
             switchView('myRequestsView', 'My Requests');
-            await loadAppointments({ showLoading: true });
-            if (currentUser) notify(`Request approved. Pickup on ${formatReadableDate(pickupDate)}, ${timeRange(timeSlot)}.`);
+            await refreshAfterSave(data, `Request approved. Pickup on ${formatReadableDate(pickupDate)}, ${timeRange(timeSlot)}.`);
         } else {
             if (response.status === 409) {
                 goToWizardStep(2);
@@ -577,7 +559,7 @@ async function handleRequestSubmit(e) {
             notify(data.message || 'Failed to book appointment');
         }
     } catch (error) {
-        notify('Connection error. Please try again.');
+        notify('Could not confirm the booking. Reload My Requests before trying again.');
     } finally {
         setBusy();
         confirmBtn.disabled = false;
@@ -586,17 +568,28 @@ async function handleRequestSubmit(e) {
 }
 
 // =========================================================
-// FETCH APPOINTMENTS (API UNCHANGED) & RENDER ALL VIEWS
+// FETCH APPOINTMENTS & RENDER ALL VIEWS
 // =========================================================
 
-function normalizeAppointment(apt) {
-    return {
-        ...apt,
-        studentNumber: apt.studentNumber || apt.student_number || '',
-        pickupDate: apt.pickupDate || apt.pickup_date || apt.preferredPickupDate || '',
-        documentType: apt.documentType || apt.document_type || '',
-        createdAt: apt.createdAt || apt.created_at || ''
-    };
+function normalizeAppointment(row) {
+    return { ...row, pickupDate: row.pickup_date, documentType: row.document_type, createdAt: requestDate(row.created_at) };
+}
+
+function renderSchedule() {
+    renderDashboardStats();
+    renderHomeCalendar();
+    renderRequestsTable();
+    renderAppointmentsView();
+    renderNotifications();
+}
+
+async function refreshAfterSave(row, message) {
+    // The write already succeeded. Keep its returned record if either follow-up read fails.
+    const saved = normalizeAppointment(row);
+    const index = appointments.findIndex(apt => apt.id === saved.id);
+    if (index < 0) appointments.unshift(saved);
+    else appointments[index] = saved;
+    await loadAppointments({ showLoading: true, savedMessage: message });
 }
 
 function setScheduleLoading(loading) {
@@ -609,8 +602,8 @@ function setScheduleLoading(loading) {
 }
 
 let loadSequence = 0;
-async function loadAppointments({ showLoading = false } = {}) {
-    if (!currentUser) return;
+async function loadAppointments({ showLoading = false, savedMessage = '' } = {}) {
+    if (!currentUser || (!showLoading && byId('bookingScreen').classList.contains('loading-schedule'))) return;
     const sequence = ++loadSequence;
     // Keep existing content visible on background refreshes (e.g. tab focus).
     if (showLoading) setScheduleLoading(true);
@@ -621,31 +614,37 @@ async function loadAppointments({ showLoading = false } = {}) {
             fetch(`${API_URL}/appointments/${encodeURIComponent(student)}`, options),
             fetch(`${API_URL}/appointments/availability`, options).catch(() => null)
         ]);
-        const data = await response.json();
-        const capacity = counts?.ok ? await counts.json() : null;
         if (sequence !== loadSequence || !currentUser) return;
         if ([401, 403].includes(response.status)) {
-            forceSessionLogout(response.status === 403 ? 'Session expired. Please log in again.' : undefined);
+            forceSessionLogout();
             return;
         }
+        const data = await response.json();
+        const capacity = counts?.ok ? await counts.json().catch(() => null) : null;
+        if (sequence !== loadSequence || !currentUser) return;
         if (!response.ok || !Array.isArray(data)) throw new Error('Invalid appointments response');
         appointments = data.map(normalizeAppointment);
         availability = capacity || {};
         countsLoaded = Boolean(capacity);
-        renderDashboardStats();
-        renderHomeCalendar();
-        renderRequestsTable();
-        renderAppointmentsView();
-        renderNotifications();
-        if (!capacity) notify('Pickup availability could not be loaded. Refresh to retry.');
+        renderSchedule();
+        if (!capacity) {
+            notify((savedMessage ? 'Saved. ' : '') + 'Pickup availability could not be loaded. Refresh to retry.');
+        } else if (savedMessage) {
+            notify(savedMessage);
+        }
     } catch (error) {
         if (!currentUser || sequence !== loadSequence) return;
         availability = {};
         countsLoaded = false;
-        byId('nextPickup').classList.remove('upcoming');
-        byId('nextPickup').textContent = 'Could not refresh your schedule. Reload to retry.';
-        renderHomeCalendar();
-        notify('Could not refresh your requests. Reload to retry.');
+        if (savedMessage) {
+            renderSchedule();
+            notify('Saved, but the list could not refresh. Reload before making another change.');
+        } else {
+            byId('nextPickup').classList.remove('upcoming');
+            byId('nextPickup').textContent = 'Could not refresh your schedule. Reload to retry.';
+            renderHomeCalendar();
+            notify('Could not refresh your requests. Reload to retry.');
+        }
         console.error('Failed to load appointments:', error);
     } finally {
         if (sequence === loadSequence) setScheduleLoading(false);
@@ -653,9 +652,9 @@ async function loadAppointments({ showLoading = false } = {}) {
 }
 
 function renderDashboardStats() {
-    const next = appointments.filter(a => a.pickupDate >= todayISODate() &&
+    const next = appointments.filter(a => a.pickupDate >= manilaDate() &&
         !['Completed', 'Cancelled'].includes(getAppointmentStatus(a)))
-        .sort((a, b) => a.pickupDate.localeCompare(b.pickupDate) || slots.indexOf(a.pickup_time) - slots.indexOf(b.pickup_time))[0];
+        .sort((a, b) => a.pickupDate.localeCompare(b.pickupDate) || TIME_SLOTS.indexOf(a.pickup_time) - TIME_SLOTS.indexOf(b.pickup_time))[0];
     byId('nextPickup').classList.toggle('upcoming', Boolean(next));
     byId('nextPickup').textContent = next
         ? `Next pickup · ${next.documentType} · ${formatShortDate(next.pickupDate)} · ${timeRange(next.pickup_time)}`
@@ -680,10 +679,10 @@ function renderRequestsTable() {
     const filterValue = document.getElementById('requestStatusFilter').value;
     const searchQuery = document.getElementById('requestSearchInput').value.trim().toLowerCase();
 
-    const filtered = appointments.filter((apt, index) => {
+    const filtered = appointments.filter(apt => {
         const status = getAppointmentStatus(apt);
-        const docLabel = formatDocumentLabel(apt.documentType || apt.document_type).toLowerCase();
-        const reqId = formatRequestId(apt, index).toLowerCase();
+        const docLabel = apt.documentType.toLowerCase();
+        const reqId = formatRequestId(apt).toLowerCase();
 
         const matchesStatus = filterValue === 'all' || status === filterValue;
         const matchesSearch = !searchQuery || docLabel.includes(searchQuery) || reqId.includes(searchQuery);
@@ -700,16 +699,14 @@ function renderRequestsTable() {
     }
 
     tbody.innerHTML = filtered.map((apt, idx) => {
-        const originalIdx = appointments.indexOf(apt);
-        const reqId = formatRequestId(apt, originalIdx);
-        const docLabel = formatDocumentLabel(apt.documentType || apt.document_type);
+        const reqId = formatRequestId(apt);
+        const docLabel = apt.documentType;
         const status = getAppointmentStatus(apt);
         const statusClass = status.toLowerCase().replace(/\s+/g, '-');
-        const dateLabel = formatShortDate(apt.createdAt || apt.created_at || apt.pickupDate || apt.pickup_date);
-        const pickupLabel = formatShortDate(apt.pickupDate || apt.pickup_date);
+        const dateLabel = formatShortDate(apt.createdAt || apt.pickupDate);
+        const pickupLabel = formatShortDate(apt.pickupDate);
         const detailRowId = `req-detail-${idx}`;
         const canCancel = status !== 'Cancelled' && status !== 'Completed';
-        const aptId = apt._id || apt.id || '';
 
         return `
             <tr class="request-row" data-detail-id="${detailRowId}">
@@ -739,7 +736,7 @@ function renderRequestsTable() {
                             <div>
                                 <button type="button"
                                         class="btn-danger-outline btn-sm btn-cancel-request"
-                                        data-id="${escapeHtml(String(aptId))}">
+                                        data-id="${escapeHtml(apt.id)}">
                                     Cancel Request
                                 </button>
                             </div>
@@ -769,7 +766,6 @@ function bindCancellation(button) {
         if (!await confirmCancellation(id)) return;
         try {
             await updateAppointment(id, { status: 'Cancelled' });
-            notify('Request cancelled. Your pickup slot has been released.');
         } catch (error) {
             notify(error.message);
         }
@@ -799,7 +795,14 @@ async function saveAppointment(id, changes) {
         const data = await response.json().catch(() => ({}));
         throw new Error(data.message || 'Could not update the request.');
     }
-    await loadAppointments({ showLoading: true });
+    const message = changes.status ? 'Request cancelled. Your pickup slot has been released.' : 'Pickup schedule saved!';
+    await refreshAfterSave(await response.json(), message);
+}
+
+function populatePickupFields() {
+    const apt = appointments.find(a => a.id === byId('appointmentRequestSelect').value);
+    byId('selectedDate').value = apt?.pickupDate || '';
+    byId('appointmentTimeSlot').value = apt?.pickup_time || '10:00 AM';
 }
 
 function renderAppointmentsView() {
@@ -810,11 +813,12 @@ function renderAppointmentsView() {
     const selected = selectEl.value;
     selectEl.innerHTML = '<option value="">Select request</option>';
     active.forEach(apt => {
-        const label = `${formatDocumentLabel(apt.documentType)} (${formatRequestId(apt, appointments.indexOf(apt))})`;
+        const label = `${apt.documentType} (${formatRequestId(apt)})`;
         selectEl.appendChild(new Option(label, apt.id));
     });
 
     if (active.some(apt => apt.id === selected)) selectEl.value = selected;
+    else if (selected) populatePickupFields();
     if (active.length === 0) {
         listEl.innerHTML = '<p class="empty-state">No scheduled pickups yet. Request a document to book a slot.</p>';
         return;
@@ -822,7 +826,7 @@ function renderAppointmentsView() {
 
     listEl.innerHTML = active.map(apt => `
         <div class="pickup-card">
-            <div class="pickup-card-header"><h3>${escapeHtml(formatDocumentLabel(apt.documentType))}</h3></div>
+            <div class="pickup-card-header"><h3>${escapeHtml(apt.documentType)}</h3></div>
             <div class="pickup-card-meta">${escapeHtml(formatShortDate(apt.pickupDate))} &bull; ${escapeHtml(timeRange(apt.pickup_time))}</div>
             <div class="pickup-card-location">Management Information System Office</div>
             <div class="pickup-card-actions">
@@ -834,10 +838,8 @@ function renderAppointmentsView() {
 
     listEl.querySelectorAll('.btn-reschedule').forEach(btn => {
         btn.addEventListener('click', () => {
-            const apt = appointments.find(a => String(a.id) === btn.dataset.id);
-            selectEl.value = apt.id;
-            document.getElementById('selectedDate').value = toISODate(apt.pickupDate);
-            document.getElementById('appointmentTimeSlot').value = apt.pickup_time || '10:00 AM';
+            selectEl.value = btn.dataset.id;
+            populatePickupFields();
             document.getElementById('selectedDate').focus();
         });
     });
@@ -851,15 +853,18 @@ async function handleSchedulePickup(e) {
     const id = document.getElementById('appointmentRequestSelect').value;
     const pickupDate = document.getElementById('selectedDate').value;
     const pickupTime = document.getElementById('appointmentTimeSlot').value;
-    if (!id || !pickupDate) {
+    const apt = appointments.find(item => item.id === id);
+    if (!apt || !pickupDate) {
         notify('Please select a request and a pickup date.');
         return;
     }
 
+    const invalid = dateError(pickupDate, apt.documentType, apt.createdAt, pickupTime);
+    if (invalid) return notify(invalid);
+
     try {
         await updateAppointment(id, { pickupDate, pickupTime });
         document.getElementById('appointmentForm').reset();
-        notify('Pickup schedule saved!');
     } catch (err) {
         notify(err.message);
     }
@@ -882,14 +887,8 @@ function setTodayDateDisplay() {
     });
 }
 
-// Use the Manila calendar month for both the calendar and date inputs.
-function calendarLimit() {
-    const [year, month] = todayISODate().split('-').map(Number);
-    return new Date(Date.UTC(year, month - 1 + CALENDAR_MONTHS, 0)).toISOString().slice(0, 10);
-}
-
 function setPickupDateBounds() {
-    const todayStr = todayISODate();
+    const todayStr = manilaDate();
     ['preferredPickupDate', 'selectedDate'].forEach(id => {
         const input = document.getElementById(id);
         input.min = todayStr;
@@ -897,34 +896,11 @@ function setPickupDateBounds() {
     });
 }
 
-function todayISODate() {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
-}
-
-function earliestPickup(documentType) {
-    let days = PROCESSING_DAYS[documentType];
-    const d = new Date(`${todayISODate()}T00:00:00Z`);
-    while (days > 0) {
-        d.setUTCDate(d.getUTCDate() + 1);
-        const iso = d.toISOString().slice(0, 10);
-        if (!isWeekend(iso) && !HOLIDAY_DATES[iso]) days--;
-    }
-    return d.toISOString().slice(0, 10);
-}
-
 function pickupDateError(iso, documentType) {
-    if (iso > calendarLimit()) return `Latest pickup date is ${formatReadableDate(calendarLimit())}.`;
-    if (isWeekend(iso) || HOLIDAY_DATES[iso]) return 'Pickup is only available on non-holiday weekdays.';
-    const earliest = earliestPickup(documentType);
-    if (iso < earliest) return `Earliest pickup date is ${formatReadableDate(earliest)}.`;
+    const invalid = dateError(iso, documentType);
+    if (invalid) return invalid;
     if ((availability[iso] || 0) >= MAX_BOOKINGS_PER_DAY) return 'That date is fully booked.';
     return '';
-}
-
-function isWeekend(dateString) {
-    const [year, month, day] = dateString.split('-').map(Number);
-    const d = new Date(year, month - 1, day);
-    return d.getDay() === 0 || d.getDay() === 6;
 }
 
 function getInitials(name) {
@@ -940,26 +916,9 @@ function padZero(num) {
     return String(num).padStart(2, '0');
 }
 
-function formatDocumentLabel(type) {
-    const map = {
-        transcript: 'Transcript of Records',
-        diploma: 'Diploma',
-        certificate: 'Certificate of Grades',
-        clearance: 'Clearance',
-        'good-moral': 'Certificate of Good Moral'
-    };
-    return map[type] || type || 'Document Request';
-}
-
-function formatRequestId(apt, index) {
-    if (apt.requestId) return apt.requestId;
-    const created = apt.createdAt || apt.created_at;
-    const year = created ? new Date(created).getFullYear() : new Date().getFullYear();
-    const rawId = apt._id || apt.id;
-    const suffix = rawId
-        ? String(rawId).slice(-4).toUpperCase()
-        : String(1000 + index + 1);
-    return `REQ-${year}-${suffix}`;
+function formatRequestId(apt) {
+    const year = (apt.createdAt || apt.pickupDate).slice(0, 4);
+    return `REQ-${year}-${apt.id.slice(-4).toUpperCase()}`;
 }
 
 function getAppointmentStatus(apt) {
@@ -972,8 +931,7 @@ function getAppointmentStatus(apt) {
     }
 
     // 'approved' requests are processing until the pickup date
-    const pickup = toISODate(apt.pickupDate);
-    return pickup && pickup <= todayISODate() ? 'Ready for Pickup' : 'Processing';
+    return apt.pickupDate <= manilaDate() ? 'Ready for Pickup' : 'Processing';
 }
 
 function formatShortDate(dateValue) {
@@ -986,14 +944,6 @@ function formatShortDate(dateValue) {
         day: 'numeric',
         year: 'numeric'
     });
-}
-
-function toISODate(dateValue) {
-    if (!dateValue) return '';
-    if (/^\d{4}-\d{2}-\d{2}$/.test(String(dateValue))) return String(dateValue);
-    const d = new Date(dateValue);
-    if (Number.isNaN(d.getTime())) return String(dateValue).slice(0, 10);
-    return d.toISOString().split('T')[0];
 }
 
 function formatReadableDate(isoDate) {
@@ -1034,7 +984,7 @@ function hideDayHint() {
 function calendarDayStatus(iso, today, firstPickup) {
     const count = availability[iso] || 0;
     const left = Math.max(0, MAX_BOOKINGS_PER_DAY - count);
-    const holiday = HOLIDAY_DATES[iso];
+    const holiday = holidayNameFor(iso);
     const badges = [];
     if (iso < today) badges.push({ label: 'Past date' });
     if (isWeekend(iso)) badges.push({ label: 'Weekend' });
@@ -1100,7 +1050,7 @@ function showCalendarDayDetails(iso, events, status) {
 }
 
 function updateMonthControls() {
-    const current = todayISODate().slice(0, 7);
+    const current = manilaDate().slice(0, 7);
     // Include intervening months only as far back as the oldest recent pickup.
     const cursor = new Date(current + '-01T00:00:00Z');
     cursor.setUTCMonth(cursor.getUTCMonth() - HISTORY_MONTHS);
@@ -1147,14 +1097,14 @@ function renderHomeCalendar() {
     });
 
     const pickupsByDate = {};
-    const historical = calendarMonth < todayISODate().slice(0, 7);
+    const historical = calendarMonth < manilaDate().slice(0, 7);
     appointments.forEach(apt => {
-        const dateStr = toISODate(apt.pickupDate);
+        const dateStr = apt.pickupDate;
         if (!dateStr.startsWith(calendarMonth)) return;
         const status = getAppointmentStatus(apt);
         if (!historical && status === 'Cancelled') return;
         (pickupsByDate[dateStr] ||= []).push({
-            label: formatDocumentLabel(apt.documentType),
+            label: apt.documentType,
             time: timeRange(apt.pickup_time),
             status,
             isReady: status === 'Ready for Pickup'
@@ -1163,9 +1113,9 @@ function renderHomeCalendar() {
 
     const firstDayIndex = new Date(year, month, 1).getDay();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const firstPickup = Object.keys(PROCESSING_DAYS).map(earliestPickup).sort()[0];
+    const firstPickup = Object.keys(PROCESSING_DAYS).map(type => earliestPickup(type)).sort()[0];
     const dayInfo = {};
-    const todayISO = todayISODate();
+    const todayISO = manilaDate();
 
     let html = '';
 
@@ -1265,7 +1215,7 @@ function renderHomeCalendar() {
 const NOTIFICATION_PREFIX = 'rtu-updates:';
 
 function notificationCutoff() {
-    const date = new Date(todayISODate() + 'T00:00:00Z');
+    const date = new Date(manilaDate() + 'T00:00:00Z');
     date.setUTCDate(date.getUTCDate() - 30);
     return date.toISOString().slice(0, 10);
 }
@@ -1306,7 +1256,7 @@ function renderNotifications() {
     const { previous = {}, full = [] } = state || {};
     const log = (state?.log || []).filter(item => item.date > cutoff);
     const snapshot = {};
-    const today = todayISODate();
+    const today = manilaDate();
     const tomorrow = new Date(today + 'T00:00:00Z');
     tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
     const tomorrowISO = tomorrow.toISOString().slice(0, 10);

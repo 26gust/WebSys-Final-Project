@@ -1,55 +1,15 @@
 const express = require('express');
-const jwt = require('jsonwebtoken');
+const { authenticateToken } = require('../middleware/session');
 const supabase = require('../config/supabase');
-const { PROCESSING_DAYS, TIME_SLOTS, manilaDate, dateError } = require('../config/rules');
+const { PROCESSING_DAYS, TIME_SLOTS, manilaDate, requestDate, dateError } = require('../config/rules');
 const router = express.Router();
-
-// Middleware to verify JWT and active browser session
-const authenticateToken = async (req, res, next) => {
-    const token = req.headers['authorization']?.split(' ')[1];
-    const sessionId = req.headers['x-session-id'];
-
-    if (!token) {
-        return res.status(401).json({ message: 'Access denied' });
-    }
-
-    try {
-        const verified = jwt.verify(token, process.env.JWT_SECRET);
-        req.user = verified;
-
-        const effectiveSessionId = sessionId || verified.sessionId;
-        if (!effectiveSessionId) {
-            return res.status(401).json({
-                code: 'SESSION_REPLACED',
-                message: 'Logged in on another browser.'
-            });
-        }
-
-        const { data: student, error } = await supabase
-            .from('students')
-            .select('active_session_id')
-            .eq('student_number', verified.studentNumber)
-            .single();
-
-        if (error || !student || student.active_session_id !== effectiveSessionId) {
-            return res.status(401).json({
-                code: 'SESSION_REPLACED',
-                message: 'Logged in on another browser.'
-            });
-        }
-
-        next();
-    } catch (error) {
-        res.status(403).json({ message: 'Invalid token' });
-    }
-};
 
 const sendError = (res, error, fallback) => {
     if (String(error?.message).includes('DAY_FULL')) {
         return res.status(409).json({ message: 'That date is fully booked. Please choose another.' });
     }
-    console.error(fallback, error);
-    res.status(500).json({ message: fallback });
+    console.error(fallback, error.code);
+    res.status(503).json({ message: fallback + '. Please try again shortly.' });
 };
 
 // Active bookings per date, for all students (counts only)
@@ -67,10 +27,10 @@ router.get('/availability', authenticateToken, async (req, res) => {
 
 // Create appointment (approved instantly when the date is available)
 router.post('/', authenticateToken, async (req, res) => {
-    const { pickupDate, pickupTime, documentType } = req.body;
-    const purpose = String(req.body.purpose || '').trim();
+    const { pickupDate, pickupTime, documentType } = req.body || {};
+    const purpose = typeof req.body?.purpose === 'string' ? req.body.purpose.trim() : '';
 
-    if (!Object.hasOwn(PROCESSING_DAYS, documentType)) return res.status(400).json({ message: 'Unknown document type' });
+    if (typeof documentType !== 'string' || !Object.hasOwn(PROCESSING_DAYS, documentType)) return res.status(400).json({ message: 'Unknown document type' });
     if (!purpose || purpose.length > 200) return res.status(400).json({ message: 'Purpose must be 1 to 200 characters' });
     if (!TIME_SLOTS.includes(pickupTime)) return res.status(400).json({ message: 'Invalid time slot' });
     const invalid = dateError(pickupDate, documentType);
@@ -110,14 +70,15 @@ router.get('/:studentNumber', authenticateToken, async (req, res) => {
 
 // Cancel or reschedule own appointment
 router.patch('/:id', authenticateToken, async (req, res) => {
-    const { status, pickupDate, pickupTime } = req.body;
-    const { data: current } = await supabase
+    const { status, pickupDate, pickupTime } = req.body || {};
+    const { data: current, error: lookupError } = await supabase
         .from('appointments')
         .select('*')
         .eq('id', req.params.id)
         .eq('student_number', req.user.studentNumber)
-        .single();
+        .maybeSingle();
 
+    if (lookupError) return sendError(res, lookupError, 'Failed to load appointment');
     if (!current) return res.status(404).json({ message: 'Appointment not found' });
     if (['Cancelled', 'Completed'].includes(current.status)) {
         return res.status(409).json({ message: 'This request can no longer be changed' });
@@ -127,9 +88,7 @@ router.patch('/:id', authenticateToken, async (req, res) => {
     if (status === 'Cancelled') {
         changes = { status };
     } else if (status === undefined && TIME_SLOTS.includes(pickupTime)) {
-        const created = String(current.created_at);
-        const utc = /(Z|[+-]\d\d:\d\d)$/.test(created) ? created : `${created}Z`;
-        const invalid = dateError(pickupDate, current.document_type, manilaDate(new Date(utc)));
+        const invalid = dateError(pickupDate, current.document_type, requestDate(current.created_at), pickupTime);
         if (invalid) return res.status(400).json({ message: invalid });
         changes = { pickup_date: pickupDate, pickup_time: pickupTime };
     } else {
@@ -140,9 +99,12 @@ router.patch('/:id', authenticateToken, async (req, res) => {
         .from('appointments')
         .update(changes)
         .eq('id', current.id)
+        .eq('student_number', req.user.studentNumber)
+        .eq('status', current.status)
         .select()
-        .single();
+        .maybeSingle();
     if (error) return sendError(res, error, 'Failed to update appointment');
+    if (!data) return res.status(409).json({ message: 'Request changed. Refresh and try again.' });
     res.json(data);
 });
 

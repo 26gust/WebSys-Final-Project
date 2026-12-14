@@ -1,5 +1,5 @@
 {
   "framework": null,
-  "buildCommand": "echo 'Static site'",
-  "outputDirectory": "."
+  "buildCommand": "node build.js",
+  "outputDirectory": "dist"
 }
