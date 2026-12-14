@@ -562,6 +562,10 @@ body {
     background-color: #dc2626;
 }
 
+.legend-dot.suspended {
+    background-color: #9333ea;
+}
+
 .calendar-grid-header,
 .calendar-grid {
     display: grid;
@@ -1368,8 +1372,9 @@ button:focus-visible { outline: 3px solid #579bf9; outline-offset: 1px; }
 #menuToggle {
     flex: none;
     color: #d2e2f7;
-    width: 40px;
-    height: 40px;
+    width: 54px;
+    height: 43px;
+    border-radius: var(--radius-sm);
 }
 #menuToggle:hover { background: #22457a; }
 #menuToggle .direction { transform-origin: 15.5px 12px; transition: transform .18s; }

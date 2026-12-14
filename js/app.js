@@ -1036,9 +1036,9 @@ function showDayHint(cell) {
     const left = rect.left + (rect.width - hint.offsetWidth) / 2;
     const below = rect.bottom + 8;
     const above = rect.top - hint.offsetHeight - 8;
-    const top = below + hint.offsetHeight <= innerHeight - 8 ? below : above;
+    const top = above >= 8 ? above : below;
     hint.style.left = Math.max(8, Math.min(left, innerWidth - hint.offsetWidth - 8)) + 'px';
-    hint.style.top = Math.max(8, top) + 'px';
+    hint.style.top = Math.max(8, Math.min(top, innerHeight - hint.offsetHeight - 8)) + 'px';
 }
 
 function showCalendarDayDetails(iso, events) {
@@ -1160,6 +1160,7 @@ function renderHomeCalendar() {
         ].filter(Boolean);
         const open = reasons.length === 0;
         const classes = ['calendar-day', open ? 'clickable-day' : 'closed'];
+        if (!open || count > 0 || isChosenInRequest) classes.push('has-hint');
         if (currentISO === todayISO) classes.push('today');
         if (selectedCalendarISO === currentISO) classes.push('selected-day');
 
@@ -1179,10 +1180,14 @@ function renderHomeCalendar() {
         const left = Math.max(0, MAX_BOOKINGS_PER_DAY - count);
         const label = holidayName || (cancelled ? 'Cancelled' : dayEvents.length > 1 ? `${dayEvents.length} requests` : dayEvents[0]?.label);
         const capacity = open && countsLoaded ? (left ? `${left} left` : 'Full') : '';
-        const details = open ? [label, capacity] : [
+        const details = open ? [
+            countsLoaded && count > 0 ? `${count} / ${MAX_BOOKINGS_PER_DAY} booked · ${left ? capacity : 'Fully booked'}` : capacity,
+            label,
+            dayEvents.length === 1 && dayEvents[0].time
+        ] : [
             ...reasons, ...dayEvents.map(ev => `${ev.label} · ${ev.time} · ${ev.status}`)
         ];
-        const description = [formatReadableDate(currentISO), ...details].filter(Boolean).join(open ? ', ' : '\n');
+        const description = [formatReadableDate(currentISO), ...details].filter(Boolean).join('\n');
         const tag = open ? 'button' : 'div';
         html += `
             <${tag} ${open ? 'type="button"' : 'tabindex="0" role="group"'} class="${classes.join(' ')}"
@@ -1197,23 +1202,26 @@ function renderHomeCalendar() {
 
     gridEl.innerHTML = html;
 
-    gridEl.querySelectorAll('.closed').forEach(cell => {
+    gridEl.querySelectorAll('.has-hint').forEach(cell => {
         cell.onpointerenter = event => {
             if (event.pointerType !== 'touch') showDayHint(cell);
         };
         cell.onpointerleave = event => {
             if (event.pointerType !== 'touch') hideDayHint();
         };
-        cell.onfocus = () => showDayHint(cell);
+        cell.onfocus = () => {
+            if (cell.matches('.closed, :focus-visible')) showDayHint(cell);
+        };
         cell.onblur = hideDayHint;
         cell.onpointerdown = event => {
-            if (event.pointerType === 'touch') showDayHint(cell);
+            if (event.pointerType === 'touch' && cell.classList.contains('closed')) showDayHint(cell);
         };
     });
 
     gridEl.querySelectorAll('.clickable-day').forEach(dayEl => {
         dayEl.addEventListener('click', (e) => {
             e.stopPropagation();
+            hideDayHint();
             const isoDate = dayEl.dataset.date;
             gridEl.querySelectorAll('.calendar-day.selected-day').forEach(el => {
                 el.classList.remove('selected-day');
