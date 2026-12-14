@@ -2,6 +2,7 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const supabase = require('../config/supabase');
 const { sendApprovalEmail } = require('../utils/email');
+const { PROCESSING_DAYS, TIME_SLOTS, manilaDate, dateError } = require('../config/rules');
 const router = express.Router();
 
 // Middleware to verify JWT and active browser session
@@ -44,89 +45,108 @@ const authenticateToken = async (req, res, next) => {
     }
 };
 
-// Create appointment
+const sendError = (res, error, fallback) => {
+    if (String(error?.message).includes('DAY_FULL')) {
+        return res.status(409).json({ message: 'That date is fully booked. Please choose another.' });
+    }
+    console.error(fallback, error);
+    res.status(500).json({ message: fallback });
+};
+
+// Active bookings per date, for all students (counts only)
+router.get('/availability', authenticateToken, async (req, res) => {
+    const { data, error } = await supabase
+        .from('appointments')
+        .select('pickup_date')
+        .gte('pickup_date', manilaDate())
+        .neq('status', 'Cancelled');
+    if (error) return sendError(res, error, 'Failed to load availability');
+    const counts = {};
+    data.forEach(a => { counts[a.pickup_date] = (counts[a.pickup_date] || 0) + 1; });
+    res.json(counts);
+});
+
+// Create appointment (approved instantly when the date is available)
 router.post('/', authenticateToken, async (req, res) => {
-    const { studentNumber, pickupDate, documentType, purpose } = req.body;
+    const { pickupDate, pickupTime, documentType } = req.body;
+    const purpose = String(req.body.purpose || '').trim();
 
-    try {
-        const { data: appointment, error } = await supabase
-            .from('appointments')
-            .insert([
-                {
-                    student_number: studentNumber,
-                    pickup_date: pickupDate,
-                    document_type: documentType,
-                    purpose: purpose,
-                    status: 'approved',
-                    created_at: new Date().toISOString()
-                }
-            ])
-            .select()
-            .single();
+    if (!Object.hasOwn(PROCESSING_DAYS, documentType)) return res.status(400).json({ message: 'Unknown document type' });
+    if (!purpose || purpose.length > 200) return res.status(400).json({ message: 'Purpose must be 1 to 200 characters' });
+    if (!TIME_SLOTS.includes(pickupTime)) return res.status(400).json({ message: 'Invalid time slot' });
+    const invalid = dateError(pickupDate, documentType);
+    if (invalid) return res.status(400).json({ message: invalid });
 
-        if (error) throw error;
+    const { data: appointment, error } = await supabase
+        .from('appointments')
+        .insert([{
+            student_number: req.user.studentNumber,
+            pickup_date: pickupDate,
+            pickup_time: pickupTime,
+            document_type: documentType,
+            purpose,
+            status: 'approved',
+            created_at: new Date().toISOString()
+        }])
+        .select()
+        .single();
+    if (error) return sendError(res, error, 'Failed to create appointment');
 
-        await sendApprovalEmail(req.user.email, {
-            documentType,
-            pickupDate
-        });
-
-        res.status(201).json(appointment);
-    } catch (error) {
-        console.error('Appointment creation error:', error);
-        res.status(500).json({ message: 'Failed to create appointment' });
-    }
+    // Not awaited: a slow mail server must not delay approval
+    sendApprovalEmail(req.user.email, { documentType, pickupDate, pickupTime });
+    res.status(201).json(appointment);
 });
 
-// Get user appointments
+// Get own appointments
 router.get('/:studentNumber', authenticateToken, async (req, res) => {
-    const { studentNumber } = req.params;
-
-    try {
-        const { data: appointments, error } = await supabase
-            .from('appointments')
-            .select('*')
-            .eq('student_number', studentNumber)
-            .order('created_at', { ascending: false });
-
-        if (error) throw error;
-
-        res.json(appointments);
-    } catch (error) {
-        console.error('Fetch appointments error:', error);
-        res.status(500).json({ message: 'Failed to fetch appointments' });
+    if (req.params.studentNumber !== req.user.studentNumber) {
+        return res.status(403).json({ message: 'Not allowed' });
     }
+    const { data, error } = await supabase
+        .from('appointments')
+        .select('*')
+        .eq('student_number', req.user.studentNumber)
+        .order('created_at', { ascending: false });
+    if (error) return sendError(res, error, 'Failed to fetch appointments');
+    res.json(data);
 });
 
-// Update appointment status (e.g., cancel request)
+// Cancel or reschedule own appointment
 router.patch('/:id', authenticateToken, async (req, res) => {
-    const { id } = req.params;
-    const { status } = req.body;
+    const { status, pickupDate, pickupTime } = req.body;
+    const { data: current } = await supabase
+        .from('appointments')
+        .select('*')
+        .eq('id', req.params.id)
+        .eq('student_number', req.user.studentNumber)
+        .single();
 
-    if (!status) {
-        return res.status(400).json({ message: 'Status is required' });
+    if (!current) return res.status(404).json({ message: 'Appointment not found' });
+    if (['Cancelled', 'Completed'].includes(current.status)) {
+        return res.status(409).json({ message: 'This request can no longer be changed' });
     }
 
-    try {
-        const { data: appointment, error } = await supabase
-            .from('appointments')
-            .update({ status })
-            .eq('id', id)
-            .eq('student_number', req.user.studentNumber)
-            .select()
-            .single();
-
-        if (error) throw error;
-
-        if (!appointment) {
-            return res.status(404).json({ message: 'Appointment not found' });
-        }
-
-        res.json(appointment);
-    } catch (error) {
-        console.error('Update appointment error:', error);
-        res.status(500).json({ message: 'Failed to update appointment' });
+    let changes;
+    if (status === 'Cancelled') {
+        changes = { status };
+    } else if (status === undefined && TIME_SLOTS.includes(pickupTime)) {
+        const created = String(current.created_at);
+        const utc = /(Z|[+-]\d\d:\d\d)$/.test(created) ? created : `${created}Z`;
+        const invalid = dateError(pickupDate, current.document_type, manilaDate(new Date(utc)));
+        if (invalid) return res.status(400).json({ message: invalid });
+        changes = { pickup_date: pickupDate, pickup_time: pickupTime };
+    } else {
+        return res.status(400).json({ message: 'Invalid update' });
     }
+
+    const { data, error } = await supabase
+        .from('appointments')
+        .update(changes)
+        .eq('id', current.id)
+        .select()
+        .single();
+    if (error) return sendError(res, error, 'Failed to update appointment');
+    res.json(data);
 });
 
 module.exports = router;
