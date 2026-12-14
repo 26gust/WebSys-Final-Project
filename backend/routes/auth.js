@@ -16,23 +16,27 @@ router.post('/login', async (req, res) => {
             .eq('student_number', studentNumber)
             .single();
 
-        console.log('LOGIN DEBUG:', { studentNumber, found: !!user, error });
-
         if (error || !user) {
             return res.status(401).json({ message: 'Invalid credentials' });
         }
 
-        // Verify password
-        const isValidPassword = await bcrypt.compare(password, user.password);
+        const locked = { message: 'Account locked after 3 failed attempts. Visit the MISO office to reset it.' };
+        const { data: attempt, error: attemptError } = await supabase
+            .rpc('claim_login_attempt', { p_student: user.student_number });
+        if (attemptError) throw attemptError;
+        if (attempt === null) return res.status(423).json(locked);
+
+        const isValidPassword = await bcrypt.compare(String(password || ''), user.password);
         if (!isValidPassword) {
-            return res.status(401).json({ message: 'Invalid credentials' });
+            if (attempt >= 3) return res.status(423).json(locked);
+            return res.status(401).json({ message: `Invalid credentials. Attempts left: ${3 - attempt}` });
         }
 
         const sessionId = crypto.randomUUID();
 
         const { error: sessionError } = await supabase
             .from('students')
-            .update({ active_session_id: sessionId })
+            .update({ active_session_id: sessionId, failed_login_attempts: 0 })
             .eq('student_number', user.student_number);
 
         if (sessionError) {
