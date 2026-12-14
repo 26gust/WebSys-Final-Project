@@ -126,6 +126,10 @@
                     <span class="breadcrumb-sep">/</span>
                     <span id="breadcrumbCurrent" class="breadcrumb-current">Home</span>
                 </div>
+                <div class="mobile-brand">
+                    <img src="assets/rtu-logo.png" alt="" width="36" height="36">
+                    RTU Student Services
+                </div>
                 <div class="topbar-right">
                     <span id="academicYear" class="academic-year">Academic Year 2026-2027</span>
                     <button class="icon-button" id="bell" popovertarget="notifications" aria-label="Notifications">
@@ -264,9 +268,9 @@
 
                         <!-- Step Indicator -->
                         <ol class="stepper" aria-label="Request Progress">
-                            <li class="step-item active" data-step="1">1. Document details</li>
-                            <li class="step-item" data-step="2">2. Pickup schedule</li>
-                            <li class="step-item" data-step="3">3. Review request</li>
+                            <li><button type="button" class="step-item" data-step="1">1. Document details</button></li>
+                            <li><button type="button" class="step-item" data-step="2" disabled>2. Pickup schedule</button></li>
+                            <li><button type="button" class="step-item" data-step="3" disabled>3. Review request</button></li>
                         </ol>
 
                         <!-- Selected Document Banner -->
@@ -477,6 +481,16 @@
     </div>
 
     <div id="dayHint" role="tooltip" hidden></div>
+    <dialog id="logoutDialog" aria-labelledby="logoutTitle">
+        <form method="dialog">
+            <h2 id="logoutTitle">Log out of RTU Student Services?</h2>
+            <p>Any unsaved changes will be lost.</p>
+            <div class="wizard-actions">
+                <button class="btn-secondary" autofocus value="stay">Stay signed in</button>
+                <button class="btn-primary" value="logout">Log out</button>
+            </div>
+        </form>
+    </dialog>
     <dialog id="cancelDialog" aria-labelledby="cancelTitle">
         <form method="dialog">
             <h2 id="cancelTitle">Cancel this request?</h2>

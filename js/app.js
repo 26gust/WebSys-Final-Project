@@ -33,6 +33,7 @@ let currentUser = null;
 let appointments = [];
 let selectedDoc = null;
 let currentStep = 1;
+let furthestStep = 1;
 const CALENDAR_MONTHS = 48;
 const HISTORY_MONTHS = 3;
 let calendarMonth = todayISODate().slice(0, 7);
@@ -40,6 +41,7 @@ let requestedDate = '';
 let countsLoaded = false;
 const byId = id => document.getElementById(id);
 const mobileLayout = matchMedia('(max-width: 800px)');
+const tapCalendar = matchMedia('(max-width: 800px), (hover: none)');
 const slots = ['08:00 AM', '09:00 AM', '10:00 AM', '11:00 AM', '01:00 PM', '02:00 PM', '03:00 PM', '04:00 PM'];
 
 function timeRange(start = '10:00 AM') {
@@ -92,15 +94,18 @@ function requestPurpose() {
     return value === 'Other' ? byId('otherPurpose').value.trim() : value;
 }
 
-function confirmCancellation(id) {
-    const apt = appointments.find(a => a.id === id);
-    const dialog = byId('cancelDialog');
-    byId('cancelDetails').textContent = `${apt.documentType} · ${formatReadableDate(apt.pickupDate)} · ${timeRange(apt.pickup_time)}`;
+function confirmAction(dialog, action) {
     dialog.returnValue = '';
     dialog.showModal();
     return new Promise(resolve => {
-        dialog.addEventListener('close', () => resolve(dialog.returnValue === 'cancel'), { once: true });
+        dialog.addEventListener('close', () => resolve(dialog.returnValue === action), { once: true });
     });
+}
+
+function confirmCancellation(id) {
+    const apt = appointments.find(a => a.id === id);
+    byId('cancelDetails').textContent = `${apt.documentType} · ${formatReadableDate(apt.pickupDate)} · ${timeRange(apt.pickup_time)}`;
+    return confirmAction(byId('cancelDialog'), 'cancel');
 }
 
 let selectedCalendarISO = null;
@@ -119,7 +124,16 @@ document.addEventListener('DOMContentLoaded', () => {
 function initEventListeners() {
     // Auth
     document.getElementById('loginForm')?.addEventListener('submit', handleLogin);
-    document.getElementById('logoutBtn')?.addEventListener('click', handleLogout);
+    byId('logoutBtn').onclick = async () => {
+        if (!await confirmAction(byId('logoutDialog'), 'logout') || !currentUser) return;
+        handleLogout();
+        setBusy('Logging out…');
+        // Logout clears the local session immediately. Keep the transition visible.
+        setTimeout(() => {
+            setBusy();
+            byId('studentNumber').focus();
+        }, 450);
+    };
     byId('password').addEventListener('input', event => {
         if (!event.target.value) showPassword(false);
     });
@@ -146,9 +160,10 @@ function initEventListeners() {
         expireNotifications();
     };
     mobileLayout.onchange = () => { closeMenu(); syncMenu(); };
+    tapCalendar.onchange = renderHomeCalendar;
     syncMenu();
     document.addEventListener('keydown', event => {
-        if (event.key === 'Escape') {
+        if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
             hideDayHint();
             closeMenu();
         }
@@ -199,12 +214,15 @@ function initEventListeners() {
     });
 
     // Wizard navigation
+    document.querySelectorAll('.step-item').forEach(button => {
+        button.onclick = () => goToWizardStep(Number(button.dataset.step));
+    });
     document.getElementById('backToCatalogBtn')?.addEventListener('click', showDocumentCatalog);
     document.getElementById('step1BackBtn')?.addEventListener('click', showDocumentCatalog);
-    document.getElementById('step1NextBtn')?.addEventListener('click', handleStep1Next);
-    document.getElementById('step2BackBtn')?.addEventListener('click', () => goToWizardStep(1));
-    document.getElementById('step2NextBtn')?.addEventListener('click', handleStep2Next);
-    document.getElementById('step3BackBtn')?.addEventListener('click', () => goToWizardStep(2));
+    byId('step1NextBtn').onclick = () => goToWizardStep(2);
+    byId('step2BackBtn').onclick = () => goToWizardStep(1);
+    byId('step2NextBtn').onclick = () => goToWizardStep(3);
+    byId('step3BackBtn').onclick = () => goToWizardStep(2);
 
     // Step 3 submit -> POST /api/appointments
     document.getElementById('documentRequestForm')?.addEventListener('submit', handleRequestSubmit);
@@ -283,10 +301,8 @@ async function handleLogin(e) {
     if (submitBtn.disabled) return;
     const form = e.currentTarget;
     form.setAttribute('aria-busy', 'true');
-    form.inert = true;
-    byId('loadingStatus').textContent = 'Logging in…';
+    setBusy('Logging in…');
     submitBtn.disabled = true;
-    submitBtn.textContent = 'Logging in...';
 
     try {
         const response = await fetch(`${API_URL}/auth/login`, {
@@ -323,13 +339,9 @@ async function handleLogin(e) {
         errorEl.classList.add('show');
     } finally {
         form.removeAttribute('aria-busy');
-        form.inert = false;
-        if (!currentUser) {
-            byId('loadingStatus').textContent = '';
-            byId('password').focus();
-        }
+        setBusy();
+        if (!currentUser) byId('password').focus();
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Login';
     }
 }
 
@@ -338,6 +350,7 @@ function handleLogout() {
     setScheduleLoading(false);
     closeMenu();
     byId('notifications').hidePopover();
+    byId('logoutDialog').close();
     byId('cancelDialog').close();
     byId('toast').hidden = true;
     byId('updates').replaceChildren();
@@ -443,6 +456,7 @@ function openRequestWizard(card) {
     byId('preferredPickupDate').min = earliest;
     document.getElementById('processingNote').textContent =
         `Processing takes ${selectedDoc.days}. Earliest pickup: ${formatReadableDate(earliest)}.`;
+    furthestStep = 1;
     goToWizardStep(1);
 }
 
@@ -453,9 +467,30 @@ function showDocumentCatalog() {
 }
 
 function goToWizardStep(step) {
+    if (step > currentStep && !requestPurpose()) {
+        notify('Please enter the purpose of your document request.');
+        byId(byId('purpose').value === 'Other' ? 'otherPurpose' : 'purpose').focus();
+        return;
+    }
+    if (step === 3) {
+        const date = byId('preferredPickupDate').value;
+        const error = date ? pickupDateError(date, selectedDoc.name) : 'Please select a preferred pickup date.';
+        if (error) {
+            if (currentStep !== 2) showWizardStep(2);
+            notify(error);
+            byId('preferredPickupDate').focus();
+            return;
+        }
+        updateRequestReview();
+    }
+    showWizardStep(step);
+}
+
+function showWizardStep(step) {
     window.scrollTo(0, 0);
     byId('toast').hidden = true;
     currentStep = step;
+    furthestStep = Math.max(furthestStep, step);
 
     document.querySelectorAll('.wizard-step').forEach((el, idx) => {
         el.classList.toggle('active', idx + 1 === step);
@@ -463,36 +498,16 @@ function goToWizardStep(step) {
 
     document.querySelectorAll('.stepper .step-item').forEach(el => {
         const itemStep = Number(el.dataset.step);
-        el.classList.toggle('active', itemStep === step);
+        el.disabled = itemStep > furthestStep;
+        if (itemStep === step) el.setAttribute('aria-current', 'step');
+        else el.removeAttribute('aria-current');
         el.classList.toggle('completed', itemStep < step);
     });
 }
 
-function handleStep1Next() {
-    const purpose = requestPurpose();
-    if (!purpose) {
-        notify('Please enter the purpose of your document request.');
-        byId(byId('purpose').value === 'Other' ? 'otherPurpose' : 'purpose').focus();
-        return;
-    }
-    goToWizardStep(2);
-}
-
-function handleStep2Next() {
+function updateRequestReview() {
     const pickupDate = document.getElementById('preferredPickupDate').value;
     const timeSlot = document.getElementById('preferredTimeSlot').value;
-
-    if (!pickupDate) {
-        notify('Please select a preferred pickup date.');
-        document.getElementById('preferredPickupDate').focus();
-        return;
-    }
-
-    const error = pickupDateError(pickupDate, selectedDoc.name);
-    if (error) {
-        notify(error);
-        return;
-    }
 
     const fullName = currentUser.fullName || currentUser.studentNumber;
     const purpose = requestPurpose();
@@ -502,15 +517,12 @@ function handleStep2Next() {
     document.getElementById('reviewPickup').textContent = `${formatReadableDate(pickupDate)} · ${timeRange(timeSlot)}`;
     document.getElementById('reviewLocation').textContent = 'Management Information System Office (MISO)';
     document.getElementById('reviewAmount').textContent = `PHP ${selectedDoc.fee.toFixed(2)}`;
-
-    goToWizardStep(3);
 }
 
 // Calls existing POST /api/appointments with exact payload and updates UI immediately
 async function handleRequestSubmit(e) {
     e.preventDefault();
-    if (currentStep === 1) return handleStep1Next();
-    if (currentStep === 2) return handleStep2Next();
+    if (currentStep < 3) return goToWizardStep(currentStep + 1);
     if (!byId('busy').hidden) return;
 
     const pickupDate = document.getElementById('preferredPickupDate').value;
@@ -1041,19 +1053,29 @@ function showDayHint(cell) {
     hint.style.top = Math.max(8, Math.min(top, innerHeight - hint.offsetHeight - 8)) + 'px';
 }
 
+function closedDayReasons(iso, today) {
+    return [
+        iso < today && 'Past date',
+        isWeekend(iso) && 'Weekend',
+        HOLIDAY_DATES[iso] && 'Holiday · ' + HOLIDAY_DATES[iso]
+    ].filter(Boolean);
+}
+
 function showCalendarDayDetails(iso, events) {
     selectedCalendarISO = iso;
     const dialog = byId('calendarDayPopover');
+    const reasons = closedDayReasons(iso, todayISODate());
     const count = availability[iso] || 0;
     const left = Math.max(0, MAX_BOOKINGS_PER_DAY - count);
-    const eligible = countsLoaded && left &&
+    const eligible = !reasons.length && countsLoaded && left &&
         Object.keys(PROCESSING_DAYS).some(type => iso >= earliestPickup(type));
     dialog.innerHTML = `
         <div class="cal-popover-header">
             <h2 id="dayTitle">${formatReadableDate(iso)}</h2>
             <button class="cal-popover-close" aria-label="Close date details">×</button>
         </div>
-        ${!countsLoaded ? '<p>Availability unavailable</p>' : `
+        ${reasons.length ? reasons.map(reason => `<p>${escapeHtml(reason)}</p>`).join('') :
+            !countsLoaded ? '<p>Availability unavailable</p>' : `
             <div class="cal-popover-count"><strong>${count}</strong> / ${MAX_BOOKINGS_PER_DAY} Scheduled (${left} slot${left === 1 ? '' : 's'} remaining)</div>
             ${bookingMeter(count)}
             <p>${!left ? 'Fully booked' : eligible ? 'Available for pickup' : 'New requests need one working day.'}</p>`}
@@ -1153,14 +1175,13 @@ function renderHomeCalendar() {
         const cancelled = isChosenInRequest && dayEvents.every(ev => ev.status === 'Cancelled');
         const hasReady = isChosenInRequest && !isFullyBooked && dayEvents.some(ev => ev.isReady);
 
-        const reasons = [
-            currentISO < todayISO && 'Past date',
-            isWeekend(currentISO) && 'Weekend',
-            holidayName && 'Holiday · ' + holidayName
-        ].filter(Boolean);
+        const reasons = closedDayReasons(currentISO, todayISO);
         const open = reasons.length === 0;
-        const classes = ['calendar-day', open ? 'clickable-day' : 'closed'];
-        if (!open || count > 0 || isChosenInRequest) classes.push('has-hint');
+        const interactive = open || tapCalendar.matches;
+        const classes = ['calendar-day'];
+        if (!open) classes.push('closed');
+        if (interactive) classes.push('clickable-day');
+        if (!tapCalendar.matches && (!open || count > 0 || isChosenInRequest)) classes.push('has-hint');
         if (currentISO === todayISO) classes.push('today');
         if (selectedCalendarISO === currentISO) classes.push('selected-day');
 
@@ -1188,9 +1209,9 @@ function renderHomeCalendar() {
             ...reasons, ...dayEvents.map(ev => `${ev.label} · ${ev.time} · ${ev.status}`)
         ];
         const description = [formatReadableDate(currentISO), ...details].filter(Boolean).join('\n');
-        const tag = open ? 'button' : 'div';
+        const tag = interactive ? 'button' : 'div';
         html += `
-            <${tag} ${open ? 'type="button"' : 'tabindex="0" role="group"'} class="${classes.join(' ')}"
+            <${tag} ${interactive ? 'type="button" aria-haspopup="dialog"' : 'tabindex="0" role="group"'} class="${classes.join(' ')}"
                     data-date="${currentISO}" aria-label="${escapeHtml(description)}">
                 <span class="calendar-day-number">${day}</span>
                 ${label ? `<span class="cal-event-pill">${escapeHtml(label)}</span>` : ''}

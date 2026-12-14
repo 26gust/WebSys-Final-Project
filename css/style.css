@@ -344,6 +344,8 @@ body {
     gap: 16px;
 }
 
+.mobile-brand { display: none; }
+
 .breadcrumb {
     display: flex;
     align-items: center;
@@ -817,19 +819,34 @@ body {
     flex-wrap: wrap;
 }
 
-.step-item {
+.stepper li {
     flex: 1;
-    min-width: 160px;
+    min-width: 0;
+}
+
+.step-item {
+    width: 100%;
+    height: 100%;
+    min-height: 44px;
+    text-align: left;
+    font-family: inherit;
     background: var(--bg-surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     padding: 12px 16px;
     font-size: 13px;
     font-weight: 600;
-    color: var(--text-muted);
+    color: var(--primary);
+    cursor: pointer;
+    transition: background-color .16s, border-color .16s;
 }
 
-.step-item.active {
+.step-item:disabled {
+    color: var(--text-muted);
+    cursor: default;
+}
+
+.step-item[aria-current] {
     border-color: var(--accent);
     background: var(--accent-soft);
     color: var(--primary);
@@ -839,6 +856,10 @@ body {
     border-color: #86efac;
     background: var(--success-bg);
     color: var(--success-text);
+}
+
+.step-item:enabled:is(:hover, :focus-visible) {
+    border-color: var(--accent);
 }
 
 .selected-doc-banner {
@@ -1478,8 +1499,8 @@ button:focus-visible { outline: 3px solid #579bf9; outline-offset: 1px; }
 }
 @media (prefers-reduced-motion: no-preference) {
     #notifications:popover-open { transform-origin: top right; animation: flyout .18s ease-out; }
-    #calendarDayPopover[open] { animation: flyout .18s ease-out; }
-    #calendarDayPopover[open]::backdrop { animation: shade-in .16s ease-out; }
+    dialog[open] { animation: flyout .18s ease-out; }
+    dialog[open]::backdrop { animation: shade-in .16s ease-out; }
     .calendar-day.selected-day { animation: select-day .2s ease-out; }
 }
 @keyframes flyout {
@@ -1590,8 +1611,18 @@ dialog p { margin: 12px 0; font-size: 14px; color: var(--text-body); }
     }
     .drawer-open #shade { opacity: 1; visibility: visible; transition-delay: 0s; }
     body:has(.drawer-open), body:has(dialog[open]) { overflow: hidden; }
-    .topbar { padding: 0 12px; }
-    .breadcrumb span:not(.breadcrumb-current) { display: none; }
+    .topbar { padding: 0 12px; gap: 4px; }
+    .breadcrumb span, .academic-year { display: none; }
+    .mobile-brand {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-size: clamp(14px, 4vw, 16px);
+        font-weight: 700;
+        color: var(--primary);
+    }
+    .mobile-brand img { object-fit: contain; }
+    .calendar-day { touch-action: manipulation; }
     .stats-grid { padding: 10px 0; }
     .stat-card { gap: 6px; }
     .stat-label { font-size: 12px; }
@@ -1608,7 +1639,6 @@ dialog p { margin: 12px 0; font-size: 14px; color: var(--text-body); }
     .login-box { padding: 26px 20px; }
     .image-field img { width: min(148px, 22vh); }
     .login-split-layout { gap: 8px; }
-    .academic-year { display: none; }
     .main-content { padding: 12px; }
     .hero-card { flex-direction: column; align-items: start; gap: 12px; }
     .hero-text p { font-size: 13px; }
@@ -1630,7 +1660,7 @@ dialog p { margin: 12px 0; font-size: 14px; color: var(--text-body); }
     .document-card, #documentRequestForm, .card:not(.table-card) { padding: 16px; }
     .page-header h1 { font-size: 24px; }
     .stepper { gap: 4px; }
-    .step-item { min-width: 0; padding: 8px 5px; font-size: 11px; }
+    .step-item { padding: 8px 5px; font-size: 12px; text-align: center; text-wrap: balance; }
     .review-row { flex-direction: column; gap: 4px; padding: 10px; }
     .review-row dd { text-align: left; }
     .toolbar > *, .toolbar input { flex-basis: 100%; min-width: 0; }
@@ -1665,7 +1695,9 @@ dialog p { margin: 12px 0; font-size: 14px; color: var(--text-body); }
     to { background-position: 0 0; }
 }
 
-.loading-schedule #homeView :is(.stat-value, #homeCalendarGrid .calendar-day, #nextPickup) {
+.loading-schedule #homeView :is(.stat-value, #homeCalendarGrid .calendar-day, #nextPickup),
+.loading-schedule :is(.table-responsive, #updates, #appointmentsList)::before,
+.loading-schedule #appointmentForm :is(select, input, button) {
     color: transparent;
     background: linear-gradient(105deg, #e6ebf1 35%, #f5f7fa 50%, #e6ebf1 65%) 100% 0 / 220% 100%;
     animation: shimmer 1.45s linear infinite;
@@ -1685,11 +1717,17 @@ dialog p { margin: 12px 0; font-size: 14px; color: var(--text-body); }
 }
 .loading-schedule :is(.table-responsive, #updates, #appointmentsList) > * { display: none; }
 .loading-schedule :is(.table-responsive, #updates, #appointmentsList)::before {
-    content: "Loading…";
+    content: "";
     display: block;
-    padding: 18px;
-    color: var(--text-muted);
+    margin: 16px;
+    height: 180px;
+    mask:
+        linear-gradient(black 14px, transparent 14px) 0 0 / 65% 60px repeat-y,
+        linear-gradient(black 10px, transparent 10px) 0 23px / 42% 60px repeat-y,
+        linear-gradient(black 20px, transparent 20px) right 6px / 20% 60px repeat-y;
 }
+.loading-schedule #appointmentForm :is(select, input) { appearance: none; }
+.loading-schedule #appointmentForm input::-webkit-calendar-picker-indicator { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
     *, *::before { animation: none !important; transition: none !important; }
 }
