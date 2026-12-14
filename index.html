@@ -60,7 +60,7 @@
     <!-- =========================================================
          2. MAIN APPLICATION WORKSPACE (Sidebar + Topbar + Views)
          ========================================================= -->
-    <div id="bookingScreen" class="screen app-shell">
+    <div id="bookingScreen" class="screen app-shell compact">
 
         <!-- Left Sidebar -->
         <button id="shade" aria-label="Close menu" tabindex="-1"></button>
@@ -71,13 +71,6 @@
                     <span class="brand-title">RTU</span>
                     <span class="brand-subtitle">Student Services</span>
                 </div>
-                <button type="button" class="icon-button" id="menuToggle" aria-label="Collapse sidebar" aria-controls="sidebar">
-                    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
-                        <rect x="2" y="4" width="20" height="16" rx="2"/>
-                        <path d="M8 4V20"/>
-                        <path class="direction" d="M17 9L14 12L17 15"/>
-                    </svg>
-                </button>
                 <button type="button" class="icon-button" id="closeMenu" aria-label="Close menu">
                     <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5L19 19M19 5L5 19"/></svg>
                 </button>
@@ -110,6 +103,13 @@
                     </div>
                 </div>
                 <button type="button" id="logoutBtn" class="btn-secondary btn-sm" title="Log out" aria-label="Log out"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3H4V21H10M9 12H21M16 7L21 12L16 17"/></svg><span>Log out</span></button>
+                <button type="button" class="icon-button" id="menuToggle" aria-label="Pin sidebar open" aria-controls="sidebar">
+                    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                        <rect x="2" y="4" width="20" height="16" rx="2"/>
+                        <path d="M8 4V20"/>
+                        <path class="direction" d="M17 9L14 12L17 15"/>
+                    </svg>
+                </button>
             </div>
         </aside>
 
@@ -473,6 +473,7 @@
         </div>
     </div>
 
+    <div id="dayHint" role="tooltip" hidden></div>
     <dialog id="cancelDialog" aria-labelledby="cancelTitle">
         <form method="dialog">
             <h2 id="cancelTitle">Cancel this request?</h2>

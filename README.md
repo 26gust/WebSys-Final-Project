@@ -18,7 +18,7 @@ The system helps students plan campus visits and limits the number of pickups sc
 
 - The finals demo uses **one working day** of processing for all three documents. Weekends and configured holidays are excluded. Scheduling uses Philippine time.
 - Each date allows **10 active bookings across all students**, shared across time ranges. The calendar shows remaining capacity and the signed-in student's own pickups. PostgreSQL enforces the limit when saving a booking.
-- The notification bell shows approvals, schedule changes, cancellations, fully booked dates, pickup reminders, and payment instructions. The browser stores the most recent 100 updates and their read status separately for each account. These updates appear when the app refreshes its data.
+- The notification bell shows approvals, schedule changes, cancellations, fully booked dates, pickup reminders, and payment instructions. The browser keeps up to 100 updates per account, including read status. The portal clears entries once they reach 30 days old. These updates appear when the app refreshes its data.
 - For automatically approved requests, the portal displays **Ready for Pickup** when the pickup date arrives. This is a date-based estimate. Staff preparation and collection are not verified in the portal.
 
 ## Implementation
