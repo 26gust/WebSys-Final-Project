@@ -1,7 +1,6 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const supabase = require('../config/supabase');
-const { sendApprovalEmail } = require('../utils/email');
 const { PROCESSING_DAYS, TIME_SLOTS, manilaDate, dateError } = require('../config/rules');
 const router = express.Router();
 
@@ -92,8 +91,6 @@ router.post('/', authenticateToken, async (req, res) => {
         .single();
     if (error) return sendError(res, error, 'Failed to create appointment');
 
-    // Not awaited: a slow mail server must not delay approval
-    sendApprovalEmail(req.user.email, { documentType, pickupDate, pickupTime });
     res.status(201).json(appointment);
 });
 

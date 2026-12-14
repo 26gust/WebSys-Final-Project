@@ -1,153 +1,58 @@
-# RTU Pasig Appointment Booking System
+# RTU Pasig Student Document Requests and Appointments
 
-A web-based appointment booking system for RTU Pasig campus students to request document pickups.
+A Web Systems and Technologies group finals project for Rizal Technological University, Pasig Campus. Students can request an academic record, choose a campus pickup time, and track the request before visiting the Management Information System Office (MISO).
 
-## Features
+[Student portal](https://websysg6.vercel.app/) · [API health check](https://websys-final-project.onrender.com/api/health) · [Setup and deployment](DEPLOYMENT.md)
 
-✅ Student authentication via Supabase
-✅ Interactive 3-month calendar with availability indicators
-✅ Automatic appointment approval
-✅ Email notifications to institutional email
-✅ Responsive design
-✅ Weekend/holiday detection (static Saturdays & Sundays)
-✅ Random availability spoofing (red/yellow/green days)
+## Project scope
 
-## Project Structure
+The system helps students plan campus visits and limits the number of pickups scheduled each day. It covers the student workflow from request submission through scheduled pickup.
 
-```
-├── frontend/          # HTML/CSS/JS (Deploy to Vercel)
-│   ├── index.html
-│   ├── css/style.css
-│   └── js/app.js
-└── backend/           # Node.js API (Deploy to Render)
-    ├── server.js
-    ├── routes/
-    ├── config/
-    └── utils/
-```
+1. **Sign in** with a student number and password for an existing account. Three incorrect attempts lock the account. Signing in on another browser replaces the previous session.
+2. **Request a document** by choosing a Student Registration Form, Grade Slip, or Certificate of Enrollment. Select a purpose or choose Other and enter your own.
+3. **Schedule pickup** from the calendar or request form. Review the date, one-hour time range, pickup location, and PHP 50 fee for one copy. A valid request is approved immediately if capacity remains.
+4. **Track or change a request** in My Requests or Appointments. Search by document or reference number, filter by status, reschedule, or cancel. Cancellation releases the slot.
+5. **Collect the document** at MISO. Pay at the campus cashier and bring your receipt, student ID, and request reference.
 
-## Setup Instructions
+## Scheduling and notifications
 
-### 1. Supabase Database Setup
+- The finals demo uses **one working day** of processing for all three documents. Weekends and configured holidays are excluded. Scheduling uses Philippine time.
+- Each date allows **10 active bookings across all students**, shared across time ranges. The calendar shows remaining capacity and the signed-in student's own pickups. PostgreSQL enforces the limit when saving a booking.
+- The notification bell shows approvals, schedule changes, cancellations, fully booked dates, pickup reminders, and payment instructions. The browser stores the most recent 100 updates and their read status separately for each account. These updates appear when the app refreshes its data.
+- For automatically approved requests, the portal displays **Ready for Pickup** when the pickup date arrives. This is a date-based estimate. Staff preparation and collection are not verified in the portal.
 
-Create these tables in your Supabase project:
+## Implementation
 
-#### `students` table
-```sql
-CREATE TABLE students (
-    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-    student_number VARCHAR(50) UNIQUE NOT NULL,
-    full_name VARCHAR(255) NOT NULL,
-    email VARCHAR(255) UNIQUE NOT NULL,
-    password VARCHAR(255) NOT NULL,
-    is_alumni BOOLEAN DEFAULT false,
-    created_at TIMESTAMP DEFAULT NOW()
-);
-```
+| Component | Responsibility |
+| --- | --- |
+| [HTML](index.html), [CSS](css/style.css), [JavaScript](js/app.js) on Vercel | Login, dashboard, calendar, request wizard, appointment management, and in-app notifications |
+| [Node.js and Express](backend/server.js) on Render | REST API, bcrypt password checks, 24-hour JWTs, session validation, and [booking rules](backend/config/rules.js) |
+| Supabase PostgreSQL | [Student and appointment records](database/schema.sql), [login attempts, sessions, and daily capacity enforcement](database/migration_001.sql) |
 
-#### `appointments` table
-```sql
-CREATE TABLE appointments (
-    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-    student_number VARCHAR(50) REFERENCES students(student_number),
-    pickup_date DATE NOT NULL,
-    document_type VARCHAR(100) NOT NULL,
-    purpose TEXT NOT NULL,
-    status VARCHAR(50) DEFAULT 'approved',
-    created_at TIMESTAMP DEFAULT NOW()
-);
-```
+## API reference
 
-#### Insert sample student (password: `password123`)
-```sql
-INSERT INTO students (student_number, full_name, email, password, is_alumni)
-VALUES (
-    '2021-00001',
-    'Juan Dela Cruz',
-    'juan.delacruz@rtu.edu.ph',
-    '$2a$10$YourHashedPasswordHere',
-    false
-);
-```
+The deployed API base URL is `https://websys-final-project.onrender.com/api`. Login accepts JSON with `studentNumber` and `password`. For appointment requests, the frontend sends `Authorization: Bearer <token>` and `x-session-id: <sessionId>` from the login response.
 
-### 2. Backend Deployment (Render)
+| Method | Path relative to the API base | Purpose |
+| --- | --- | --- |
+| GET | `/health` | Check whether Express is responding |
+| POST | `/auth/login` | Start a session and return the student profile |
+| GET | `/appointments/availability` | Return active booking counts by date, starting today |
+| GET | `/appointments/:studentNumber` | List the signed-in student's requests |
+| POST | `/appointments` | Create a request with `documentType`, `purpose`, `pickupDate`, and `pickupTime` |
+| PATCH | `/appointments/:id` | Reschedule with `pickupDate` and `pickupTime`, or cancel with `{"status":"Cancelled"}` |
 
-1. Push backend code to GitHub
-2. Create new Web Service on Render
-3. Connect your repository
-4. Set build command: `cd backend && npm install`
-5. Set start command: `npm start`
-6. Add environment variables:
-   - `SUPABASE_URL`
-   - `SUPABASE_KEY`
-   - `JWT_SECRET`
-   - `EMAIL_USER`
-   - `EMAIL_PASSWORD`
+Dates use `YYYY-MM-DD`. The API stores the start of the selected range, such as `10:00 AM`. A full date returns HTTP 409. A locked account returns HTTP 423.
 
-### 3. Frontend Deployment (Vercel)
+## Limitations and possible improvements
 
-1. Update `API_URL` in `frontend/js/app.js` with your Render backend URL
-2. Create `vercel.json`:
-```json
-{
-  "buildCommand": "echo 'No build needed'",
-  "outputDirectory": "frontend"
-}
-```
-3. Deploy: `vercel --prod`
+Accounts are provisioned in advance. Self-registration, password recovery, staff administration, online payment, and digital document delivery are outside the current scope. The database retains alumni account information, and the login response includes `isAlumni`.
 
-### 4. Email Setup (Gmail)
+Future work could add verified account recovery, staff-confirmed document readiness, configurable daily limits, and a shared holiday calendar. Until then, maintain holiday dates in both the frontend and backend.
 
-1. Enable 2-Factor Authentication on your Gmail account
-2. Generate App Password: Google Account → Security → App Passwords
-3. Use the generated password in `EMAIL_PASSWORD` environment variable
+## Running the project
 
-## Usage
-
-1. **Login**: Use student number and password
-2. **Select Date**: Click available (green) days in the calendar
-   - Green = Available
-   - Yellow = Almost full
-   - Red = Fully booked
-   - Grey = Past dates or no processing
-3. **Choose Document**: Select document type from dropdown
-4. **Submit**: Appointment is auto-approved, email sent immediately
-
-## Calendar Logic
-
-- **Weekends (Sat/Sun)**: Static, always disabled
-- **Availability Colors**: Randomly generated per page load
-  - 10% chance of red (fully booked)
-  - 15% chance of yellow (almost full)
-  - 75% chance of green (available)
-- **Selected Date**: Highlighted in blue
-
-## API Endpoints
-
-### POST `/api/auth/login`
-Login with student credentials
-
-### POST `/api/appointments`
-Create new appointment (requires auth)
-
-### GET `/api/appointments/:studentNumber`
-Get user's appointments (requires auth)
-
-## Security Notes
-
-- Passwords hashed with bcrypt
-- JWT authentication
-- CORS enabled for frontend domain
-- Environment variables for sensitive data
-
-## TODO for Production
-
-- [ ] Add actual availability tracking in database
-- [ ] Implement holiday calendar API
-- [ ] Add appointment cancellation
-- [ ] Admin dashboard for managing bookings
-- [ ] SMS notifications
-- [/] Add RTU logo image (`frontend/assets/rtu-logo.png`)
+Follow the [setup and deployment guide](DEPLOYMENT.md) for database initialization, local development, hosting, and demo checks. The frontend uses the deployed API by default.
 
 ## License
 

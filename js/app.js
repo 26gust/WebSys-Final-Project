@@ -1,7 +1,8 @@
 const API_URL = 'https://websys-final-project.onrender.com/api';
 const MAX_BOOKINGS_PER_DAY = 10;
 // Keep in sync with backend/config/rules.js
-const PROCESSING_DAYS = { 'Student Registration Form': 5, 'Certificate of Enrollment': 5, 'Grade Slip': 3 };
+// Finals demo: one working day. Standard lead times are 5, 5 and 3 respectively.
+const PROCESSING_DAYS = { 'Student Registration Form': 1, 'Certificate of Enrollment': 1, 'Grade Slip': 1 };
 
 // Holidays (YYYY-MM-DD) — automatically highlighted in yellow on the calendar
 const HOLIDAY_DATES = {
@@ -32,7 +33,71 @@ let currentUser = null;
 let appointments = [];
 let selectedDoc = null;
 let currentStep = 1;
-let calendarDate = new Date();
+let calendarDate = new Date(todayISODate() + 'T12:00:00');
+calendarDate.setDate(1);
+let requestedDate = '';
+let countsLoaded = false;
+const byId = id => document.getElementById(id);
+const mobileLayout = matchMedia('(max-width: 800px)');
+const slots = ['08:00 AM', '09:00 AM', '10:00 AM', '11:00 AM', '01:00 PM', '02:00 PM', '03:00 PM', '04:00 PM'];
+
+function timeRange(start = '10:00 AM') {
+    if (!slots.includes(start)) return start;
+    const hour = parseInt(start, 10);
+    return hour === 11 ? '11:00 AM – 12:00 PM' : `${hour}:00–${hour + 1}:00 ${start.slice(-2)}`;
+}
+
+let toastTimer;
+function notify(message) {
+    clearTimeout(toastTimer);
+    byId('toast').textContent = message;
+    byId('toast').hidden = false;
+    toastTimer = setTimeout(() => byId('toast').hidden = true, 5000);
+}
+
+function setBusy(message = '') {
+    byId('busy').hidden = !message;
+    byId('busy').firstElementChild.textContent = message;
+    byId('bookingScreen').inert = byId('loginScreen').inert = Boolean(message);
+}
+
+function syncMenu() {
+    const shell = byId('bookingScreen');
+    const open = shell.classList.contains('drawer-open') && mobileLayout.matches;
+    byId('menuToggle').setAttribute('aria-expanded', mobileLayout.matches ? open : !shell.classList.contains('compact'));
+    document.querySelector('.main-wrapper').inert = open;
+    if (open) document.querySelector('.nav-item.active').focus();
+}
+
+function closeMenu() {
+    if (byId('bookingScreen').classList.contains('drawer-open')) {
+        byId('bookingScreen').classList.remove('drawer-open');
+        syncMenu();
+        byId('menuToggle').focus();
+    }
+}
+
+function showPassword(show) {
+    byId('password').type = show ? 'text' : 'password';
+    byId('togglePassword').ariaLabel = show ? 'Hide password' : 'Show password';
+}
+
+function requestPurpose() {
+    const value = byId('purpose').value;
+    return value === 'Other' ? byId('otherPurpose').value.trim() : value;
+}
+
+function confirmCancellation(id) {
+    const apt = appointments.find(a => a.id === id);
+    const dialog = byId('cancelDialog');
+    byId('cancelDetails').textContent = `${apt.documentType} · ${formatReadableDate(apt.pickupDate)} · ${timeRange(apt.pickup_time)}`;
+    dialog.returnValue = '';
+    dialog.showModal();
+    return new Promise(resolve => {
+        dialog.addEventListener('close', () => resolve(dialog.returnValue === 'cancel'), { once: true });
+    });
+}
+
 let selectedCalendarISO = null;
 let availability = {};
 
@@ -49,10 +114,39 @@ function initEventListeners() {
     // Auth
     document.getElementById('loginForm')?.addEventListener('submit', handleLogin);
     document.getElementById('logoutBtn')?.addEventListener('click', handleLogout);
-    document.getElementById('exitBtn')?.addEventListener('click', () => {
-        document.getElementById('loginForm')?.reset();
-        clearLoginError();
+    byId('togglePassword').onclick = () => showPassword(byId('password').type === 'password');
+    byId('purpose').onchange = () => {
+        byId('otherField').hidden = byId('purpose').value !== 'Other';
+        if (!byId('otherField').hidden) byId('otherPurpose').focus();
+    };
+    for (const id of ['preferredTimeSlot', 'appointmentTimeSlot']) {
+        for (const start of slots) byId(id).add(new Option(timeRange(start), start, start === '10:00 AM', start === '10:00 AM'));
+    }
+    byId('menuToggle').onclick = () => {
+        byId('bookingScreen').classList.toggle(mobileLayout.matches ? 'drawer-open' : 'compact');
+        syncMenu();
+    };
+    byId('shade').onclick = closeMenu;
+    byId('closeMenu').onclick = closeMenu;
+    byId('bell').onclick = () => { byId('toast').hidden = true; };
+    mobileLayout.onchange = () => { closeMenu(); syncMenu(); };
+    syncMenu();
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') closeMenu();
     });
+    byId('newRequest').onclick = () => switchView('requestView', 'Request Documents');
+    byId('markRead').onclick = () => renderNotifications(true);
+    byId('calendarDayPopover').onclick = event => {
+        if (event.target === event.currentTarget) closeCalendarPopover();
+    };
+    let today = todayISODate();
+    setInterval(() => {
+        if (today === todayISODate()) return;
+        today = todayISODate();
+        setTodayDateDisplay();
+        setMinDateInputs();
+        if (currentUser) loadAppointments();
+    }, 30000);
 
     // Clear login error when typing
     ['studentNumber', 'password'].forEach(id => {
@@ -75,6 +169,8 @@ function initEventListeners() {
 
     // Document catalog cards -> open 3-step wizard
     document.querySelectorAll('.document-card').forEach(card => {
+        const days = PROCESSING_DAYS[card.dataset.docName];
+        card.querySelector('.doc-meta').textContent = days + (days === 1 ? ' working day' : ' working days');
         card.addEventListener('click', () => openRequestWizard(card));
     });
 
@@ -112,20 +208,6 @@ function initEventListeners() {
         });
     }
 
-    // Close calendar popover when clicking outside or pressing Escape
-    document.addEventListener('click', (e) => {
-        const popover = document.getElementById('calendarDayPopover');
-        if (!popover || !popover.classList.contains('open')) return;
-        if (!e.target.closest('.calendar-day') && !e.target.closest('#calendarDayPopover')) {
-            closeCalendarPopover();
-        }
-    });
-
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
-            closeCalendarPopover();
-        }
-    });
 }
 
 // =========================================================
@@ -143,29 +225,13 @@ function getAuthHeaders(extraHeaders = {}) {
 }
 
 function forceSessionLogout(message = 'You were logged out because this account signed in on another browser.') {
-    localStorage.removeItem('user');
-    localStorage.removeItem('token');
-    localStorage.removeItem('sessionId');
-    currentUser = null;
-    appointments = [];
-    availability = {};
-    selectedCalendarISO = null;
-    closeCalendarPopover();
-    renderDashboardStats();
-    renderHomeCalendar();
-    document.getElementById('loginForm')?.reset();
-
+    handleLogout();
     const errorEl = document.getElementById('loginError');
     if (errorEl) {
         errorEl.textContent = message;
         errorEl.classList.add('show');
     }
 
-    if (document.getElementById('loginScreen')) {
-        showScreen('loginScreen');
-    } else if (document.getElementById('bookingScreen')) {
-        window.location.replace('index.html');
-    }
 }
 
 function checkAuth() {
@@ -207,6 +273,8 @@ async function handleLogin(e) {
     const submitBtn = e.target.querySelector('button[type="submit"]');
 
     clearLoginError();
+    if (submitBtn.disabled) return;
+    setBusy('Logging in…');
     submitBtn.disabled = true;
     submitBtn.textContent = 'Logging in...';
 
@@ -232,8 +300,10 @@ async function handleLogin(e) {
                 localStorage.removeItem('sessionId');
             }
             showScreen('bookingScreen');
-            switchView('homeView', 'Home Page');
-            loadUserData();
+            showPassword(false);
+            byId('loginForm').reset();
+            switchView('homeView', 'Home');
+            await loadUserData();
         } else {
             errorEl.textContent = data.message || 'Invalid credentials';
             errorEl.classList.add('show');
@@ -242,12 +312,26 @@ async function handleLogin(e) {
         errorEl.textContent = 'Connection error. Please try again.';
         errorEl.classList.add('show');
     } finally {
+        setBusy();
         submitBtn.disabled = false;
         submitBtn.textContent = 'Login';
     }
 }
 
 function handleLogout() {
+    closeMenu();
+    byId('notifications').hidePopover();
+    byId('cancelDialog').close();
+    byId('toast').hidden = true;
+    byId('updates').replaceChildren();
+    byId('unread').hidden = true;
+    byId('requestSearchInput').value = '';
+    byId('requestStatusFilter').value = 'all';
+    byId('appointmentForm').reset();
+    byId('documentRequestForm').reset();
+    showPassword(false);
+    countsLoaded = false;
+    requestedDate = '';
     localStorage.removeItem('user');
     localStorage.removeItem('token');
     localStorage.removeItem('sessionId');
@@ -258,6 +342,8 @@ function handleLogout() {
     closeCalendarPopover();
     renderDashboardStats();
     renderHomeCalendar();
+    renderRequestsTable();
+    renderAppointmentsView();
     document.getElementById('loginForm')?.reset();
     clearLoginError();
     showScreen('loginScreen');
@@ -274,20 +360,27 @@ function loadUserData() {
 
     document.getElementById('userName').textContent = fullName;
     document.getElementById('userStudentNumber').textContent = studentNum;
-    document.getElementById('welcomeUserName').textContent = fullName;
+    const givenName = fullName.includes(',') ? fullName.split(',')[1].trim() : fullName;
+    byId('welcomeUserName').textContent = givenName.split(/\s+/)[0];
+    byId('userName').title = fullName;
     document.getElementById('sidebarAvatar').textContent = initials;
-    document.getElementById('topbarAvatar').textContent = initials;
 
-    loadAppointments();
+    return loadAppointments();
 }
 
 function switchView(viewId, breadcrumbText) {
+    byId('toast').hidden = true;
+    closeMenu();
+    requestedDate = '';
+    window.scrollTo(0, 0);
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     const targetView = document.getElementById(viewId);
     if (targetView) targetView.classList.add('active');
 
     document.querySelectorAll('.nav-item').forEach(item => {
         item.classList.toggle('active', item.dataset.view === viewId);
+        if (item.dataset.view === viewId) item.setAttribute('aria-current', 'page');
+        else item.removeAttribute('aria-current');
     });
 
     if (breadcrumbText) {
@@ -310,7 +403,7 @@ function openRequestWizard(card) {
     selectedDoc = {
         id: card.dataset.docId,
         name: card.dataset.docName,
-        days: card.dataset.docDays,
+        days: card.querySelector('.doc-meta').textContent,
         fee: Number(card.dataset.docFee || 50)
     };
 
@@ -325,9 +418,11 @@ function openRequestWizard(card) {
     document.getElementById('documentCatalog').classList.remove('active');
     document.getElementById('requestWizard').classList.add('active');
     const earliest = earliestPickup(selectedDoc.name);
-    document.getElementById('preferredPickupDate').min = earliest;
+    byId('otherField').hidden = true;
+    byId('preferredPickupDate').value = requestedDate;
+    byId('preferredPickupDate').min = earliest;
     document.getElementById('processingNote').textContent =
-        `Processing takes up to ${PROCESSING_DAYS[selectedDoc.name]} working days. Earliest pickup: ${formatReadableDate(earliest)}.`;
+        `Processing takes ${selectedDoc.days}. Earliest pickup: ${formatReadableDate(earliest)}.`;
     goToWizardStep(1);
 }
 
@@ -338,6 +433,8 @@ function showDocumentCatalog() {
 }
 
 function goToWizardStep(step) {
+    window.scrollTo(0, 0);
+    byId('toast').hidden = true;
     currentStep = step;
 
     document.querySelectorAll('.wizard-step').forEach((el, idx) => {
@@ -352,10 +449,10 @@ function goToWizardStep(step) {
 }
 
 function handleStep1Next() {
-    const purpose = document.getElementById('purpose').value.trim();
+    const purpose = requestPurpose();
     if (!purpose) {
-        alert('Please enter the purpose of your document request.');
-        document.getElementById('purpose').focus();
+        notify('Please enter the purpose of your document request.');
+        byId(byId('purpose').value === 'Other' ? 'otherPurpose' : 'purpose').focus();
         return;
     }
     goToWizardStep(2);
@@ -366,23 +463,23 @@ function handleStep2Next() {
     const timeSlot = document.getElementById('preferredTimeSlot').value;
 
     if (!pickupDate) {
-        alert('Please select a preferred pickup date.');
+        notify('Please select a preferred pickup date.');
         document.getElementById('preferredPickupDate').focus();
         return;
     }
 
     const error = pickupDateError(pickupDate, selectedDoc.name);
     if (error) {
-        alert(error);
+        notify(error);
         return;
     }
 
     const fullName = currentUser.fullName || currentUser.studentNumber;
-    const purpose = document.getElementById('purpose').value.trim();
+    const purpose = requestPurpose();
 
     document.getElementById('reviewStudent').textContent = `${fullName} - ${currentUser.studentNumber}`;
     document.getElementById('reviewPurpose').textContent = purpose;
-    document.getElementById('reviewPickup').textContent = `${pickupDate} - ${timeSlot}`;
+    document.getElementById('reviewPickup').textContent = `${formatReadableDate(pickupDate)} · ${timeRange(timeSlot)}`;
     document.getElementById('reviewLocation').textContent = 'Management Information System Office (MISO)';
     document.getElementById('reviewAmount').textContent = `PHP ${selectedDoc.fee.toFixed(2)}`;
 
@@ -392,14 +489,17 @@ function handleStep2Next() {
 // Calls existing POST /api/appointments with exact payload and updates UI immediately
 async function handleRequestSubmit(e) {
     e.preventDefault();
+    if (currentStep === 1) return handleStep1Next();
+    if (currentStep === 2) return handleStep2Next();
+    if (!byId('busy').hidden) return;
 
     const pickupDate = document.getElementById('preferredPickupDate').value;
     const timeSlot = document.getElementById('preferredTimeSlot').value;
     const documentType = document.getElementById('documentType').value;
-    const purpose = document.getElementById('purpose').value.trim();
+    const purpose = requestPurpose();
 
     if (!pickupDate || !documentType || !purpose) {
-        alert('Please complete all required fields.');
+        notify('Please complete all required fields.');
         return;
     }
 
@@ -411,6 +511,7 @@ async function handleRequestSubmit(e) {
     };
 
     const confirmBtn = document.getElementById('confirmRequestBtn');
+    setBusy('Submitting request…');
     confirmBtn.disabled = true;
     confirmBtn.textContent = 'Submitting...';
 
@@ -421,7 +522,7 @@ async function handleRequestSubmit(e) {
             body: JSON.stringify(appointmentData)
         });
 
-        if (response.status === 401) {
+        if ([401, 403].includes(response.status)) {
             forceSessionLogout();
             return;
         }
@@ -431,15 +532,22 @@ async function handleRequestSubmit(e) {
         if (response.ok) {
             document.getElementById('documentRequestForm').reset();
             showDocumentCatalog();
+            byId('requestSearchInput').value = '';
+            byId('requestStatusFilter').value = 'all';
             switchView('myRequestsView', 'My Requests');
             await loadAppointments();
-            alert(`Request approved. It will be processed for pickup on ${formatReadableDate(pickupDate)}, ${timeSlot}.`);
+            if (currentUser) notify(`Request approved. Pickup on ${formatReadableDate(pickupDate)}, ${timeRange(timeSlot)}.`);
         } else {
-            alert(data.message || 'Failed to book appointment');
+            if (response.status === 409) {
+                goToWizardStep(2);
+                await loadAppointments();
+            }
+            notify(data.message || 'Failed to book appointment');
         }
     } catch (error) {
-        alert('Connection error. Please try again.');
+        notify('Connection error. Please try again.');
     } finally {
+        setBusy();
         confirmBtn.disabled = false;
         confirmBtn.textContent = 'Confirm Request';
     }
@@ -459,36 +567,51 @@ function normalizeAppointment(apt) {
     };
 }
 
+let loadSequence = 0;
 async function loadAppointments() {
-    if (!currentUser || !currentUser.studentNumber) return;
-
+    if (!currentUser) return;
+    const sequence = ++loadSequence;
+    const student = currentUser.studentNumber;
+    const options = { headers: getAuthHeaders() };
     try {
-        const response = await fetch(`${API_URL}/appointments/${encodeURIComponent(currentUser.studentNumber)}`, {
-            headers: getAuthHeaders()
-        });
-
-        if (response.status === 401) {
-            forceSessionLogout();
+        const [response, counts] = await Promise.all([
+            fetch(`${API_URL}/appointments/${encodeURIComponent(student)}`, options),
+            fetch(`${API_URL}/appointments/availability`, options).catch(() => null)
+        ]);
+        const data = await response.json();
+        const capacity = counts?.ok ? await counts.json() : null;
+        if (sequence !== loadSequence || !currentUser) return;
+        if ([401, 403].includes(response.status)) {
+            forceSessionLogout(response.status === 403 ? 'Session expired. Please log in again.' : undefined);
             return;
         }
-
-        const data = await response.json();
-        if (!response.ok || !Array.isArray(data)) return;
+        if (!response.ok || !Array.isArray(data)) throw new Error('Invalid appointments response');
         appointments = data.map(normalizeAppointment);
-
-        const counts = await fetch(`${API_URL}/appointments/availability`, { headers: getAuthHeaders() });
-        if (counts.ok) availability = await counts.json();
-
+        availability = capacity || {};
+        countsLoaded = Boolean(capacity);
         renderDashboardStats();
         renderHomeCalendar();
         renderRequestsTable();
         renderAppointmentsView();
+        renderNotifications();
+        if (!capacity) notify('Pickup availability could not be loaded. Refresh to retry.');
     } catch (error) {
+        if (!currentUser || sequence !== loadSequence) return;
+        availability = {};
+        countsLoaded = false;
+        byId('nextPickup').textContent = 'Could not refresh your schedule. Reload to retry.';
+        renderHomeCalendar();
         console.error('Failed to load appointments:', error);
     }
 }
 
 function renderDashboardStats() {
+    const next = appointments.filter(a => a.pickupDate >= todayISODate() &&
+        !['Completed', 'Cancelled'].includes(getAppointmentStatus(a)))
+        .sort((a, b) => a.pickupDate.localeCompare(b.pickupDate) || slots.indexOf(a.pickup_time) - slots.indexOf(b.pickup_time))[0];
+    byId('nextPickup').textContent = next
+        ? `Next pickup · ${next.documentType} · ${formatShortDate(next.pickupDate)} · ${timeRange(next.pickup_time)}`
+        : 'No upcoming pickups scheduled.';
     const total = appointments.length;
     let inProgress = 0;
     let readyForPickup = 0;
@@ -551,21 +674,24 @@ function renderRequestsTable() {
                     <span class="status-badge status-${statusClass}">${escapeHtml(status)}</span>
                 </td>
                 <td class="text-right">
-                    <button type="button" class="row-chevron-btn" aria-label="Toggle request details">&rsaquo;</button>
+                    <button type="button" class="row-chevron-btn" aria-expanded="false" aria-label="Toggle request details">&rsaquo;</button>
                 </td>
             </tr>
             <tr id="${detailRowId}" class="request-detail-row">
                 <td colspan="4">
                     <div class="request-detail-box">
+                        ${status === 'Cancelled' ? '' : `<div class="tracker">
+                            <span>Approved</span><span>Processing</span>
+                            <span class="${status === 'Processing' ? 'pending' : ''}">Ready for pickup</span>
+                        </div>`}
                         <div><strong>Purpose:</strong> ${escapeHtml(apt.purpose || '—')}</div>
-                        <div><strong>Pickup Date:</strong> ${escapeHtml(pickupLabel)}</div>
+                        <div><strong>Pickup Date:</strong> ${escapeHtml(pickupLabel)} · ${escapeHtml(timeRange(apt.pickup_time))}</div>
                         <div><strong>Location:</strong> Management Information System Office (MISO)</div>
                         ${canCancel ? `
                             <div>
                                 <button type="button"
                                         class="btn-danger-outline btn-sm btn-cancel-request"
-                                        data-id="${escapeHtml(String(aptId))}"
-                                        data-index="${originalIdx}">
+                                        data-id="${escapeHtml(String(aptId))}">
                                     Cancel Request
                                 </button>
                             </div>
@@ -581,42 +707,43 @@ function renderRequestsTable() {
             const detailRow = document.getElementById(row.dataset.detailId);
             if (detailRow) {
                 detailRow.classList.toggle('open');
-                row.classList.toggle('expanded');
+                row.querySelector('button').setAttribute('aria-expanded', row.classList.toggle('expanded'));
             }
         });
     });
 
-    tbody.querySelectorAll('.btn-cancel-request').forEach(btn => {
-        btn.addEventListener('click', async (event) => {
-            event.stopPropagation();
-            const id = btn.dataset.id;
-            const idx = Number(btn.dataset.index);
-            const apt = appointments[idx];
-            if (!apt) return;
+    tbody.querySelectorAll('.btn-cancel-request').forEach(bindCancellation);
+}
 
-            if (!confirm('Cancel this document request?')) return;
-
-            btn.disabled = true;
-            btn.textContent = 'Cancelling...';
-
-            try {
-                await updateAppointment(id, { status: 'Cancelled' });
-            } catch (err) {
-                alert(err.message || 'Could not reach server to cancel request.');
-                btn.disabled = false;
-                btn.textContent = 'Cancel Request';
-            }
-        });
-    });
+function bindCancellation(button) {
+    button.onclick = async () => {
+        const id = button.dataset.id;
+        if (!await confirmCancellation(id)) return;
+        try {
+            await updateAppointment(id, { status: 'Cancelled' });
+            notify('Request cancelled. Your pickup slot has been released.');
+        } catch (error) {
+            notify(error.message);
+        }
+    };
 }
 
 async function updateAppointment(id, changes) {
+    setBusy(changes.status ? 'Cancelling request…' : 'Saving schedule…');
+    try {
+        await saveAppointment(id, changes);
+    } finally {
+        setBusy();
+    }
+}
+
+async function saveAppointment(id, changes) {
     const response = await fetch(`${API_URL}/appointments/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(changes)
     });
-    if (response.status === 401) {
+    if ([401, 403].includes(response.status)) {
         forceSessionLogout();
         throw new Error('Session ended. Please log in again.');
     }
@@ -632,12 +759,14 @@ function renderAppointmentsView() {
     const listEl = document.getElementById('appointmentsList');
     const active = appointments.filter(a => !['Cancelled', 'Completed'].includes(getAppointmentStatus(a)));
 
+    const selected = selectEl.value;
     selectEl.innerHTML = '<option value="">Select request</option>';
     active.forEach(apt => {
         const label = `${formatDocumentLabel(apt.documentType)} (${formatRequestId(apt, appointments.indexOf(apt))})`;
         selectEl.appendChild(new Option(label, apt.id));
     });
 
+    if (active.some(apt => apt.id === selected)) selectEl.value = selected;
     if (active.length === 0) {
         listEl.innerHTML = '<p class="empty-state">No scheduled pickups yet. Request a document to book a slot.</p>';
         return;
@@ -646,7 +775,7 @@ function renderAppointmentsView() {
     listEl.innerHTML = active.map(apt => `
         <div class="pickup-card">
             <div class="pickup-card-header"><h3>${escapeHtml(formatDocumentLabel(apt.documentType))}</h3></div>
-            <div class="pickup-card-meta">${escapeHtml(formatShortDate(apt.pickupDate))} &bull; ${escapeHtml(apt.pickup_time || '10:00 AM')}</div>
+            <div class="pickup-card-meta">${escapeHtml(formatShortDate(apt.pickupDate))} &bull; ${escapeHtml(timeRange(apt.pickup_time))}</div>
             <div class="pickup-card-location">Management Information System Office</div>
             <div class="pickup-card-actions">
                 <button type="button" class="btn-outline btn-sm btn-reschedule" data-id="${escapeHtml(apt.id)}">Reschedule</button>
@@ -665,16 +794,7 @@ function renderAppointmentsView() {
         });
     });
 
-    listEl.querySelectorAll('.btn-cancel-pickup').forEach(btn => {
-        btn.addEventListener('click', async () => {
-            if (!confirm('Cancel this document request?')) return;
-            try {
-                await updateAppointment(btn.dataset.id, { status: 'Cancelled' });
-            } catch (err) {
-                alert(err.message);
-            }
-        });
-    });
+    listEl.querySelectorAll('.btn-cancel-pickup').forEach(bindCancellation);
 }
 
 async function handleSchedulePickup(e) {
@@ -684,16 +804,16 @@ async function handleSchedulePickup(e) {
     const pickupDate = document.getElementById('selectedDate').value;
     const pickupTime = document.getElementById('appointmentTimeSlot').value;
     if (!id || !pickupDate) {
-        alert('Please select a request and a pickup date.');
+        notify('Please select a request and a pickup date.');
         return;
     }
 
     try {
         await updateAppointment(id, { pickupDate, pickupTime });
         document.getElementById('appointmentForm').reset();
-        alert('Pickup schedule saved!');
+        notify('Pickup schedule saved!');
     } catch (err) {
-        alert(err.message);
+        notify(err.message);
     }
 }
 
@@ -706,6 +826,7 @@ function setTodayDateDisplay() {
     if (!el) return;
     const now = new Date();
     el.textContent = now.toLocaleDateString('en-US', {
+        timeZone: 'Asia/Manila',
         weekday: 'long',
         month: 'long',
         day: 'numeric',
@@ -751,6 +872,8 @@ function isWeekend(dateString) {
 }
 
 function getInitials(name) {
+    const [surname, given] = name.split(',').map(part => part.trim());
+    if (surname && given) return (given[0] + surname[0]).toUpperCase();
     const parts = String(name).trim().split(/\s+/).filter(Boolean);
     if (parts.length === 0) return 'RT';
     if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
@@ -802,6 +925,7 @@ function formatShortDate(dateValue) {
     const d = new Date(dateValue);
     if (Number.isNaN(d.getTime())) return String(dateValue);
     return d.toLocaleDateString('en-US', {
+        timeZone: 'Asia/Manila',
         month: 'short',
         day: 'numeric',
         year: 'numeric'
@@ -836,109 +960,35 @@ function escapeHtml(str) {
 }
 
 function closeCalendarPopover() {
-    const popover = document.getElementById('calendarDayPopover');
-    if (popover) {
-        popover.classList.remove('open');
-    }
+    byId('calendarDayPopover').close();
 }
 
-function showCalendarDayDetails(isoDate, dayEl, dayEvents) {
-    selectedCalendarISO = isoDate;
-
-    const count = availability[isoDate] || 0;
-    const remaining = Math.max(0, MAX_BOOKINGS_PER_DAY - count);
-    const pct = Math.min(100, Math.round((count / MAX_BOOKINGS_PER_DAY) * 100));
-    const holidayName = HOLIDAY_DATES[isoDate] || '';
-    const isHoliday = Boolean(holidayName);
-    const isWeekendDay = isWeekend(isoDate);
-    const isUnavailable = isHoliday || isWeekendDay;
-    const readableDate = formatReadableDate(isoDate);
-    const isFull = count >= MAX_BOOKINGS_PER_DAY;
-
-    let availabilityLabel;
-    let badgeClass;
-
-    if (isHoliday) {
-        availabilityLabel = 'Not Available • Holiday';
-        badgeClass = 'unavailable';
-    } else if (isWeekendDay) {
-        availabilityLabel = 'Not Available • Weekend';
-        badgeClass = 'unavailable';
-    } else if (isFull) {
-        availabilityLabel = 'Fully Booked';
-        badgeClass = 'full';
-    } else {
-        availabilityLabel = `Available • ${remaining} slot${remaining === 1 ? '' : 's'} remaining`;
-        badgeClass = 'available';
-    }
-
-    const summaryEl = document.getElementById('calendarDaySummary');
-    if (summaryEl) {
-        if (isUnavailable) {
-            const reason = isHoliday ? `Holiday (${holidayName})` : 'Weekend';
-            summaryEl.textContent = `Selected Date: ${readableDate} — Not Available (${reason})`;
-        } else {
-            const firstTime = dayEvents[0] ? ` (${dayEvents[0].time})` : '';
-            const firstLabel = dayEvents[0] ? ` • ${dayEvents[0].label}${firstTime}` : '';
-            summaryEl.textContent =
-                `Selected Date: ${readableDate} — ${count} / ${MAX_BOOKINGS_PER_DAY} Bookings Scheduled (${remaining} slots available)${firstLabel}`;
-        }
-    }
-
-    const popover = document.getElementById('calendarDayPopover');
-    if (!popover || !dayEl) return;
-
-    const itemsHtml = dayEvents.length > 0
-        ? `<ul class="cal-popover-list">${dayEvents.map(ev =>
-            `<li><span class="cal-popover-dot"></span>${escapeHtml(ev.label)} <span class="cal-popover-time">(${escapeHtml(ev.time)})</span></li>`
-        ).join('')}</ul>`
-        : '';
-
-    const holidayHtml = holidayName
-        ? `<div class="cal-popover-holiday">Holiday: ${escapeHtml(holidayName)}</div>`
-        : '';
-
-    popover.innerHTML = `
+function showCalendarDayDetails(iso, events) {
+    selectedCalendarISO = iso;
+    const dialog = byId('calendarDayPopover');
+    const count = availability[iso] || 0;
+    const left = Math.max(0, MAX_BOOKINGS_PER_DAY - count);
+    const closed = HOLIDAY_DATES[iso] || (isWeekend(iso) && 'Weekend') || (iso < todayISODate() && 'Past date');
+    const eligible = !closed && countsLoaded && left &&
+        Object.keys(PROCESSING_DAYS).some(type => iso >= earliestPickup(type));
+    dialog.innerHTML = `
         <div class="cal-popover-header">
-            <strong>${escapeHtml(readableDate)}</strong>
-            <button type="button" class="cal-popover-close" aria-label="Close date details">&times;</button>
+            <h2 id="dayTitle">${formatReadableDate(iso)}</h2>
+            <button class="cal-popover-close" aria-label="Close date details">×</button>
         </div>
-        <div class="cal-popover-count">
-            <strong>${count}</strong> / ${MAX_BOOKINGS_PER_DAY} Scheduled (${isUnavailable ? 0 : remaining} slots remaining)
-        </div>
-        <div class="cal-popover-bar">
-            <div class="cal-popover-bar-fill ${isFull || isUnavailable ? 'full' : ''}" style="width: ${isUnavailable ? 100 : pct}%;"></div>
-        </div>
-        <div class="cal-popover-badge ${badgeClass}">
-            ${escapeHtml(availabilityLabel)}
-        </div>
-        ${holidayHtml}
-        ${itemsHtml}
+        ${closed || !countsLoaded ? `<p>${escapeHtml(closed || 'Availability unavailable')}</p>` : `
+            <div class="cal-popover-count"><strong>${count}</strong> / ${MAX_BOOKINGS_PER_DAY} Scheduled (${left} slots remaining)</div>
+            <div class="cal-popover-bar"><div class="cal-popover-bar-fill ${left ? '' : 'full'}" style="width:${100 * count / MAX_BOOKINGS_PER_DAY}%"></div></div>
+            <p>${!left ? 'Fully booked' : eligible ? 'Available for pickup' : 'New requests need one working day.'}</p>`}
+        ${events.map(ev => `<p><strong>${escapeHtml(ev.label)}</strong><br>${escapeHtml(ev.time)} · ${escapeHtml(ev.status)}</p>`).join('')}
+        ${eligible ? '<button class="btn-primary btn-full">Request for this date</button>' : ''}
     `;
-
-    const cardEl = document.querySelector('.dashboard-calendar-card');
-    if (cardEl) {
-        const cardRect = cardEl.getBoundingClientRect();
-        const dayRect = dayEl.getBoundingClientRect();
-
-        popover.classList.add('open');
-
-        const popoverWidth = popover.offsetWidth || 280;
-        let left = dayRect.left - cardRect.left + (dayRect.width / 2) - (popoverWidth / 2);
-        left = Math.max(12, Math.min(left, cardRect.width - popoverWidth - 12));
-
-        const top = dayRect.bottom - cardRect.top + 8;
-        popover.style.left = `${left}px`;
-        popover.style.top = `${top}px`;
-    }
-
-    const closeBtn = popover.querySelector('.cal-popover-close');
-    if (closeBtn) {
-        closeBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            closeCalendarPopover();
-        });
-    }
+    dialog.querySelector('.cal-popover-close').onclick = closeCalendarPopover;
+    if (eligible) dialog.querySelector('.btn-primary').onclick = () => {
+        switchView('requestView', 'Request Documents');
+        requestedDate = iso;
+    };
+    dialog.showModal();
 }
 
 function renderHomeCalendar() {
@@ -961,7 +1011,7 @@ function renderHomeCalendar() {
         const status = getAppointmentStatus(apt);
         (pickupsByDate[dateStr] ||= []).push({
             label: formatDocumentLabel(apt.documentType),
-            time: apt.pickup_time || '10:00 AM',
+            time: timeRange(apt.pickup_time),
             status,
             isReady: status === 'Ready for Pickup'
         });
@@ -1003,33 +1053,19 @@ function renderHomeCalendar() {
             classes.push('has-pickup'); // Blue
         }
 
-        let eventsHtml = '';
-
-        if (holidayName) {
-            eventsHtml += `
-                <div class="cal-event-pill holiday" title="${escapeHtml(holidayName)}">
-                    ${escapeHtml(holidayName)}
-                </div>
-            `;
-        }
-
-        if (isChosenInRequest && dayEvents.length > 0) {
-            eventsHtml += dayEvents.map(ev => {
-                const pillClass = isFullyBooked ? 'full' : (holidayName ? 'holiday' : (ev.isReady ? 'ready' : ''));
-                return `
-                    <div class="cal-event-pill ${pillClass}"
-                         title="${escapeHtml(ev.label)} (${escapeHtml(ev.time)}) - ${escapeHtml(ev.status)}">
-                        ${escapeHtml(ev.label)}
-                    </div>
-                `;
-            }).join('');
-        }
-
+        const open = !holidayName && !isWeekend(currentISO) && currentISO >= todayISO;
+        if (!open) classes.push('closed');
+        const left = Math.max(0, MAX_BOOKINGS_PER_DAY - (availability[currentISO] || 0));
+        const label = holidayName || (dayEvents.length > 1 ? `${dayEvents.length} pickups` : dayEvents[0]?.label);
+        const capacity = open && countsLoaded ? (left ? `${left} left` : 'Full') : '';
         html += `
-            <div class="${classes.join(' ')}" data-date="${currentISO}">
+            <button type="button" class="${classes.join(' ')}" data-date="${currentISO}"
+                    aria-label="${escapeHtml([formatReadableDate(currentISO), label, capacity].filter(Boolean).join(', '))}">
                 <span class="calendar-day-number">${day}</span>
-                ${eventsHtml}
-            </div>
+                ${label ? `<span class="cal-event-pill" title="${escapeHtml(label)}">${escapeHtml(label)}</span>` : ''}
+                ${capacity ? `<span class="capacity">${capacity}</span>
+                    <span class="meter"><i style="width:${100 * left / MAX_BOOKINGS_PER_DAY}%"></i></span>` : ''}
+            </button>
         `;
     }
 
@@ -1043,7 +1079,71 @@ function renderHomeCalendar() {
                 el.classList.remove('selected-day');
             });
             dayEl.classList.add('selected-day');
-            showCalendarDayDetails(isoDate, dayEl, pickupsByDate[isoDate] || []);
+            showCalendarDayDetails(isoDate, pickupsByDate[isoDate] || []);
         });
     });
+}
+
+// The API only returns the latest schedule. Compare with this browser's
+// previous snapshot to record changes, including moves back to an old slot.
+function renderNotifications(markRead = false) {
+    const key = 'rtu-updates:' + currentUser.studentNumber;
+    let state;
+    try {
+        state = JSON.parse(localStorage.getItem(key));
+    } catch {
+        state = null;
+    }
+    const { log = [], previous = {}, full = [] } = state || {};
+    const snapshot = {};
+    const today = todayISODate();
+    const tomorrow = new Date(today + 'T00:00:00Z');
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    const tomorrowISO = tomorrow.toISOString().slice(0, 10);
+    const add = (title, detail) => log.unshift({title, detail, date: today, read: false});
+    const fullDates = countsLoaded
+        ? Object.keys(availability).filter(date => availability[date] >= MAX_BOOKINGS_PER_DAY)
+        : full;
+    fullDates.filter(date => !full.includes(date)).forEach(date => add('Fully booked', formatReadableDate(date)));
+
+    for (const apt of [...appointments].reverse()) {
+        const { id, documentType, pickupDate, pickup_time } = apt;
+        const status = getAppointmentStatus(apt);
+        const schedule = pickupDate + ' ' + pickup_time;
+        const old = previous[id];
+        const moved = old && old.schedule !== schedule;
+        const detail = `${documentType} · ${formatShortDate(pickupDate)} · ${timeRange(pickup_time)}`;
+        const reminder = pickupDate === tomorrowISO && status === 'Processing';
+        snapshot[id] = { status, schedule, reminder };
+        if (status === 'Cancelled' || status === 'Completed') {
+            if (old?.status !== status) add('Request ' + status.toLowerCase(), detail);
+            continue;
+        }
+        const ready = status === 'Ready for Pickup' && old?.status !== status;
+        if (!old || ready) {
+            add('Pickup checklist', `${documentType} · Pay PHP 50 at the cashier. Bring your receipt, student ID and request reference to MISO.`);
+        }
+        if (!old) add('Request approved', detail);
+        if (moved) add('Pickup rescheduled', detail);
+        if (reminder && (!old?.reminder || moved)) add('Pickup tomorrow', detail);
+        if (ready) add('Ready for pickup', detail);
+    }
+    log.splice(100);
+    if (markRead) log.forEach(item => item.read = true);
+    try {
+        localStorage.setItem(key, JSON.stringify({ log, previous: snapshot, full: fullDates }));
+    } catch {
+        notify('Could not save notification history on this device.');
+    }
+    const unread = log.filter(item => !item.read).length;
+    byId('unread').hidden = !unread;
+    byId('unread').textContent = unread;
+    byId('bell').ariaLabel = unread ? `Notifications, ${unread} unread` : 'Notifications';
+    byId('markRead').disabled = !unread;
+    byId('updates').innerHTML = log.map(item => `
+        <article class="${item.read ? '' : 'new'}">
+            <time>${escapeHtml(formatShortDate(item.date))}</time>
+            <strong>${escapeHtml(item.title)}</strong>
+            <p>${escapeHtml(item.detail)}</p>
+        </article>`).join('') || '<p class="empty-state">No notifications yet.</p>';
 }

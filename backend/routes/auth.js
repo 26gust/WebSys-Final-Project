@@ -46,7 +46,7 @@ router.post('/login', async (req, res) => {
 
         // Generate JWT
         const token = jwt.sign(
-            { studentNumber: user.student_number, email: user.email, sessionId },
+            { studentNumber: user.student_number, sessionId },
             process.env.JWT_SECRET,
             { expiresIn: '24h' }
         );
