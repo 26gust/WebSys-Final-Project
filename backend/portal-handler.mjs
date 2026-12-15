@@ -35,15 +35,22 @@ async function closures(db) {
     return rows.map(row => row.pickup_date);
 }
 
-async function dashboard(db, username) {
-    const [students, appointments, closed] = await Promise.all([
+async function dashboard(db, username, today) {
+    const [students, appointments, closed, collected] = await Promise.all([
         allRows(db.from('students').select('student_number,full_name,email,is_alumni,failed_login_attempts').order('student_number')),
         allRows(db.from('appointments').select('id,student_number,document_type,purpose,pickup_time,pickup_date,status')
             .in('status', ['Pending','approved','Processing','Ready for Pickup']).order('id')),
-        closures(db)
+        closures(db),
+        // Early collections still count toward the database's daily limit.
+        allRows(db.from('appointments').select('pickup_date').eq('status','Completed')
+            .gte('pickup_date', today).order('id'))
     ]);
+    const completedCounts = {};
+    for (const { pickup_date } of collected) {
+        completedCounts[pickup_date] = (completedCounts[pickup_date] || 0) + 1;
+    }
     return json({
-        username, closed,
+        username, closed, completedCounts,
         users: students.map(s => ({
             id: s.student_number, name: s.full_name, email: s.email, alumni: !!s.is_alumni,
             locked: s.failed_login_attempts >= 3
@@ -134,9 +141,14 @@ async function route(db, rules, body, authorization) {
     if (action === 'logout') {
         await read(db.from('portal_admins').update({ session_hash: null, expires_at: null }).eq('session_hash', session));
     } else if (action === 'state') {
-        return dashboard(db, admin.username);
+        return dashboard(db, admin.username, rules.manilaDate());
     } else if (['add','edit','unlock','reset','delete'].includes(action)) {
         return changeAccount(db, body, admin.username, session);
+    } else if (action === 'collect') {
+        if (!uuid(id) || !rules.isOpenDay(day) || !rules.TIME_SLOTS.includes(body.time)) return fail('Invalid pickup.');
+        await read(db.from('appointments').update({ status: 'Completed' })
+            .eq('id', id).eq('pickup_date', day).eq('pickup_time', body.time)
+            .eq('status', 'Ready for Pickup').select('id').single());
     } else if (action === 'advance') {
         if (!uuid(id) || ![0,1].includes(stage) || !rules.isOpenDay(day)) return fail('Invalid request.');
         await read(db.from('appointments').update({ status: stage ? 'Ready for Pickup' : 'Processing' })

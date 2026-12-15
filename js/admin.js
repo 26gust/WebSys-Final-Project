@@ -5,6 +5,7 @@ const escapeText = str => String(str).replaceAll('&','&amp;').replaceAll('<','&l
 const pretty = iso => new Date(iso).toLocaleDateString('en-US',{timeZone:'UTC',dateStyle:'long'});
 const shift = (date,days) => new Date(Date.parse(date)+days*86400000).toISOString().slice(0,10);
 const atDay = date => data.requests.filter(r => r.date === date);
+const booked = date => atDay(date).length + (data.completedCounts?.[date] || 0);
 const owner = r => data.users.find(u => u.id === r.user) || { name: 'Student', id: r.user };
 
 let data = { users: [], requests: [], closed: [] };
@@ -156,9 +157,9 @@ function calendar() {
         const rows=atDay(date);
         const holiday=holidayNameFor(date);
         const suspended=data.closed.includes(date);
-        const disabled=!isOpenDay(date)||date<today;
+        const disabled=!isOpenDay(date)||(date<today && !rows.length);
         const done=rows.length&&rows.every(r=>r.stage===2);
-        const style=suspended?'paused':holiday?'holiday-day':rows.length>=MAX_BOOKINGS_PER_DAY?'fully-booked':done?'ready-pickup':rows.length?'has-pickup':'';
+        const style=suspended?'paused':holiday?'holiday-day':booked(date)>=MAX_BOOKINGS_PER_DAY?'fully-booked':done?'ready-pickup':rows.length?'has-pickup':'';
         const label=suspended?'Suspended':holiday|| (rows.length?rows.length+(done?' ready':' scheduled'):'');
         cells+=`<button class="calendar-day ${style} ${disabled?'closed':'clickable-day'} ${date===today?'today':''}"
             data-date="${date}" ${disabled?'disabled':''} title="${pretty(date)} ${label}">
@@ -186,7 +187,7 @@ function changeDay() {
     let next=selected;
     for(const row of atDay(selected)) {
         while(next===selected||!isOpenDay(next)||data.closed.includes(next)||
-              atDay(next).length+moves.filter(m=>m.next===next).length>=MAX_BOOKINGS_PER_DAY) {
+              booked(next)+moves.filter(m=>m.next===next).length>=MAX_BOOKINGS_PER_DAY) {
             next=shift(next,1);
             if(next>calendarLimit()) {
                 confirmEdit('No available dates','<p>There is no room to move all pickups.</p>','OK',()=>{});
@@ -203,23 +204,35 @@ function changeDay() {
 }
 
 function requests() {
-    const rows=(selected?atDay(selected):[...data.requests]).sort((a,b)=>a.stage-b.stage||a.date.localeCompare(b.date));
+    const rows=(selected?atDay(selected):[...data.requests]).sort((a,b)=>a.date.localeCompare(b.date)||a.stage-b.stage);
+    const actions=['Accept request','Confirm processing done','Mark as picked up'];
+    const headings=['Accept request?','Mark ready for pickup?','Confirm document pickup?'];
+    const canSuspend = selected && selected >= today;
     $('work').innerHTML=`${selected?'<button class="btn-link" id="back">← Pickup calendar</button>':''}
         <div class="bar"><h1>${selected?pretty(selected):'Document requests'}</h1>
-        ${selected?`<button id="suspend" class="${data.closed.includes(selected)?'btn-outline':'btn-danger-outline suspend-day'}">${data.closed.includes(selected)?'Resume processing':'Suspend processing'}</button>`:''}</div>
+        ${canSuspend?`<button id="suspend" class="${data.closed.includes(selected)?'btn-outline':'btn-danger-outline suspend-day'}">${data.closed.includes(selected)?'Resume processing':'Suspend processing'}</button>`:''}</div>
         ${rows.map(r=>`<article class="record">
         <div class="details"><strong>${escapeText(owner(r).name)}</strong> <span class="tag state${r.stage}">${stages[r.stage]}</span>
+        ${r.date<today?'<span class="tag state0">Past due</span>':''}
         <p>${escapeText(r.doc)} · ${escapeText(r.purpose)}</p><small>${pretty(r.date)} · ${escapeText(r.time)} · ${escapeText(owner(r).id)}</small></div>
-        ${r.stage<2?`<button class="btn-primary btn-sm" data-request="${r.id}">${r.stage?'Confirm processing done':'Accept request'}</button>`:'<b class="done">✓ Confirmed</b>'}</article>`).join('')||
+        <button class="btn-primary btn-sm" data-request="${r.id}">${actions[r.stage]}</button></article>`).join('')||
         `<p class="record">${data.closed.includes(selected)?'Processing suspended for this day.':'No pickups scheduled.'}</p>`}`;
     if(selected) {
         $('back').onclick=()=>navigate('Calendar');
-        $('suspend').onclick=changeDay;
+        if (canSuspend) $('suspend').onclick=changeDay;
     }
     document.querySelectorAll('[data-request]').forEach(button=>{
         const row=rows.find(r=>r.id===button.dataset.request);
-        button.onclick=()=>confirmEdit(row.stage?'Mark ready for pickup?':'Accept request?',
-            `<p>${escapeText(owner(row).name)} · ${escapeText(row.doc)}<br>${pretty(row.date)} · ${escapeText(row.time)}</p>`,row.stage?'Confirm':'Accept',async ()=>{
+        const collecting = row.stage === 2;
+        button.onclick=()=>confirmEdit(headings[row.stage],
+            `<p>${escapeText(owner(row).name)} · ${escapeText(row.user)}<br>
+            ${escapeText(row.doc)} · ${escapeText(row.purpose)}<br>${pretty(row.date)} · ${escapeText(row.time)}</p>
+            ${collecting?'<p>Confirm only after handing over the document. This closes the request and keeps it in the student’s history.</p>':''}`,
+            collecting?'Confirm pickup':row.stage?'Confirm':'Accept', async ()=>{
+                if (collecting) {
+                    await adminCall('collect', { id: row.id, day: row.date, time: row.time });
+                    return 'Pickup confirmed. Request completed.';
+                }
                 await adminCall('advance', { id: row.id, stage: row.stage, day: row.date });
                 return stages[row.stage + 1];
             });
