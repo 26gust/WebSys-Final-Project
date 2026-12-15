@@ -11,7 +11,7 @@ const owner = r => data.users.find(u => u.id === r.user) || { name: 'Student', i
 
 let data = { users: [], requests: [], closed: [] };
 let month = today.slice(0,7);
-let requestSearch = '';
+let requestSearch = '', requestStage = '', requestDateFilter = '';
 let page = 'Calendar', selected = '', filter = '', timer;
 const modal = $('modal');
 const shell = $('bookingScreen');
@@ -140,6 +140,8 @@ function navigate(name,date='') {
     selected=date;
     filter='';
     requestSearch='';
+    requestStage='';
+    requestDateFilter='';
     render();
     window.scrollTo(0,0);
 }
@@ -295,6 +297,8 @@ function requests() {
     const all = selected ? atDay(selected) : data.requests;
     const rows = all.filter(row => !filter || overdue(row)).sort((a,b) =>
         a.date.localeCompare(b.date) || TIME_SLOTS.indexOf(a.time)-TIME_SLOTS.indexOf(b.time) || a.stage-b.stage);
+    const filteredRows = rows.filter(row => (!requestStage || String(row.stage) === requestStage) &&
+        (!requestDateFilter || row.date === requestDateFilter));
     const actions=['Accept request','Confirm processing done','Mark as picked up'];
     const headings=['Accept request?','Mark ready for pickup?','Confirm document pickup?'];
     const canSuspend = selected && selected >= today;
@@ -303,28 +307,41 @@ function requests() {
         ${canSuspend?`<button id="suspend" class="${data.closed.includes(selected)?'btn-outline':'btn-danger-outline suspend-day'}">${data.closed.includes(selected)?'Resume processing':'Suspend processing'}</button>`:''}</div>
         ${data.reasons?.[selected] ? `<p class="record">Suspended · ${escapeText(data.reasons[selected])}</p>` : ''}
         <div class="history-filters">
-        <input id="requestSearch" type="search" placeholder="Name, student number, document or reference" aria-label="Search active requests">
+        <input id="requestSearch" type="search" placeholder="Name, student number, document, reference or date" aria-label="Search active requests">
+        <select id="requestStageFilter" aria-label="Filter requests by next action">
+            <option value="">All next actions</option><option value="0">Accept request</option>
+            <option value="1">Confirm processing</option><option value="2">Mark as picked up</option>
+        </select>
+        <label class="request-date-filter">Appointment date <input id="appointmentDateFilter" type="date" aria-label="Filter by appointment date"></label>
         <button id="overdueOnly" class="btn-outline btn-sm" aria-pressed="${Boolean(filter)}">${filter?'Show all':'Overdue only'} (${all.filter(overdue).length})</button></div>
         <p id="noMatches" hidden>No matching requests.</p>
-        ${rows.map(r=>`<article class="record request-entry">
+        ${filteredRows.map(r=>`<article class="record request-entry" data-search-date="${escapeText(r.date)}">
         <div class="details"><strong>${escapeText(owner(r).name)}</strong> <span class="tag state${r.stage}">${stages[r.stage]}</span>
         ${overdue(r)?'<span class="tag state0">Overdue</span>':''}
         <p>${escapeText(r.doc)} · ${escapeText(r.purpose)}</p><small>${escapeText(requestRef(r))} · ${pretty(r.date)} · ${escapeText(r.time)} · ${escapeText(owner(r).id)}</small></div>
         ${r.movedFrom && r.moveReason ? `<p>Moved from ${pretty(r.movedFrom)} · ${escapeText(r.moveReason)}</p>` : ''}
         ${r.stage===0?`<button class="btn-danger-outline btn-sm" data-reject="${r.id}">Reject</button>`:''}
         <button class="btn-primary btn-sm" data-request="${r.id}">${actions[r.stage]}</button></article>`).join('')||
-        `<p class="record">${filter?'No overdue pickups.':data.closed.includes(selected)?'Processing suspended for this day.':'No pickups scheduled.'}</p>`}`;
+        `<p class="record">${all.length?'No requests match these filters.':filter?'No overdue pickups.':data.closed.includes(selected)?'Processing suspended for this day.':'No pickups scheduled.'}</p>`}`;
     const search = $('requestSearch');
     search.value = requestSearch;
+    $('requestStageFilter').value = requestStage;
+    $('appointmentDateFilter').value = requestDateFilter;
+    const applyFilters = () => {
+        requestStage = $('requestStageFilter').value;
+        requestDateFilter = $('appointmentDateFilter').value;
+        requests();
+    };
+    $('requestStageFilter').onchange = $('appointmentDateFilter').onchange = applyFilters;
     search.oninput = () => {
         requestSearch = search.value;
         const term = requestSearch.trim().toLowerCase();
         let matches = 0;
         $('work').querySelectorAll('.request-entry').forEach(entry => {
-            entry.hidden = !entry.querySelector('.details').textContent.toLowerCase().includes(term);
+            entry.hidden = !(`${entry.querySelector('.details').textContent} ${entry.dataset.searchDate}`).toLowerCase().includes(term);
             if (!entry.hidden) matches++;
         });
-        $('noMatches').hidden = !rows.length || matches > 0;
+        $('noMatches').hidden = !filteredRows.length || matches > 0;
     };
     search.oninput();
     $('work').querySelectorAll('[data-reject]').forEach(button => {
