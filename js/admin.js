@@ -14,6 +14,7 @@ let month = today.slice(0,7);
 let requestSearch = '', requestStage = '', requestDateFilter = '';
 let page = 'Calendar', selected = '', filter = '', timer;
 const modal = $('modal');
+const dateDialog = $('dateDialog');
 const shell = $('bookingScreen');
 function toast(message) {
     clearTimeout(timer);
@@ -89,6 +90,8 @@ async function refresh(message) {
 }
 
 function confirmEdit(title,content,submit,apply,danger=false) {
+    const returnToDate = dateDialog.open ? dateDialog.dataset.date : '';
+    if (returnToDate) dateDialog.close();
     modal.innerHTML = `<form><h2>${title}</h2>${content}<p role="alert"></p>
         <footer><button class="btn-outline" type="button">Cancel</button>
         <button type="submit" class="${danger?'btn-danger-outline':'btn-primary'}">${submit}</button></footer></form>`;
@@ -109,6 +112,7 @@ function confirmEdit(title,content,submit,apply,danger=false) {
             const message = await apply(fields);
             modal.close();
             if (message) await refresh(message);
+            if (returnToDate) showDateDialog(returnToDate);
         } catch (error) {
             form.querySelector('[role=alert]').textContent = error.message;
         } finally {
@@ -253,25 +257,68 @@ $('calPrevMonth').onclick=()=>{month=shift(month+'-01',-1).slice(0,7);calendar()
 $('calNextMonth').onclick=()=>{month=shift(month+'-01',31).slice(0,7);calendar()};
 $('homeCalendarGrid').onclick=e=>{
     const cell=e.target.closest('button');
-    if(cell) navigate('Requests',cell.dataset.date);
+    if(cell && !cell.disabled) showDateDialog(cell.dataset.date);
 };
+
+let dateSearch='', dateAction='', dateSort='action', dateOverdue=false;
+function showDateDialog(date) {
+    const all=atDay(date);
+    const rows=all.filter(row=>!dateOverdue||overdue(row))
+        .filter(row=>!dateAction||String(row.stage)===dateAction);
+    const compare={
+        action:(a,b)=>a.stage-b.stage,
+        name:(a,b)=>owner(a).name.localeCompare(owner(b).name),
+        student:(a,b)=>a.user.localeCompare(b.user),
+        document:(a,b)=>a.doc.localeCompare(b.doc)
+    }[dateSort] || ((a,b)=>a.stage-b.stage);
+    rows.sort((a,b)=>compare(a,b)||TIME_SLOTS.indexOf(a.time)-TIME_SLOTS.indexOf(b.time));
+    const query=dateSearch.trim().toLowerCase();
+    const visible=rows.filter(r=>[owner(r).name,r.user,r.doc,requestRef(r),r.date,pretty(r.date)]
+        .join(' ').toLowerCase().includes(query));
+    dateDialog.dataset.date=date;
+    dateDialog.innerHTML=`<div class="date-dialog-head"><div><h2>${pretty(date)}</h2><p>${all.length} active pickup${all.length===1?'':'s'} · ${Math.max(0,MAX_BOOKINGS_PER_DAY-booked(date))} slots available</p></div>
+        <button type="button" class="icon-button" data-close-date aria-label="Close">×</button></div>
+        <div class="date-dialog-filters"><input type="search" data-date-search value="${escapeText(dateSearch)}" placeholder="Name, student number, document, reference or date" aria-label="Search this day's requests">
+        <select data-date-action aria-label="Filter by next action"><option value="">All actions</option><option value="0">Accept request</option><option value="1">Confirm processing</option><option value="2">Mark as picked up</option></select>
+        <select data-date-sort aria-label="Sort requests"><option value="action">Sort by action</option><option value="name">Sort by name</option><option value="student">Sort by student number</option><option value="document">Sort by document</option></select>
+        <button type="button" class="btn-outline btn-sm" data-overdue aria-pressed="${dateOverdue}">${dateOverdue?'Show all':'Overdue only'} (${all.filter(overdue).length})</button></div>
+        <div class="date-dialog-list">${visible.map(r=>`<article class="record">
+            <div><strong>${escapeText(owner(r).name)}</strong> <span class="tag state${r.stage}">${stages[r.stage]}</span>
+            ${overdue(r)?'<span class="tag state0">Overdue</span>':''}
+            <p>${escapeText(r.user)} · ${escapeText(r.doc)} · ${escapeText(r.purpose)} · ${pretty(r.date)} · ${escapeText(r.time)}</p></div>
+            ${r.stage===0?`<button type="button" class="btn-danger-outline btn-sm" data-date-reject="${r.id}">Reject</button>`:''}
+            <button type="button" class="btn-primary btn-sm" data-date-action-id="${r.id}">${['Accept request','Confirm processing done','Mark as picked up'][r.stage]}</button></article>`).join('') || `<p class="record">${all.length?'No requests match these filters.':'No active requests for this date.'}</p>`}</div>
+        <footer class="date-dialog-footer"><button type="button" class="btn-outline" data-view-more>View more in Requests</button></footer>`;
+    dateDialog.querySelector('[data-close-date]').onclick=()=>dateDialog.close();
+    dateDialog.querySelector('[data-date-search]').oninput=e=>{const value=e.target.value;const position=e.target.selectionStart;dateSearch=value;showDateDialog(date);const input=dateDialog.querySelector('[data-date-search]');input.focus();input.setSelectionRange(position,position)};
+    dateDialog.querySelector('[data-date-action]').value=dateAction;
+    dateDialog.querySelector('[data-date-action]').onchange=e=>{dateAction=e.target.value;showDateDialog(date)};
+    dateDialog.querySelector('[data-date-sort]').value=dateSort;
+    dateDialog.querySelector('[data-date-sort]').onchange=e=>{dateSort=e.target.value;showDateDialog(date)};
+    dateDialog.querySelector('[data-overdue]').onclick=()=>{dateOverdue=!dateOverdue;showDateDialog(date)};
+    dateDialog.querySelector('[data-view-more]').onclick=()=>{dateDialog.close();navigate('Requests');requestDateFilter=date;requests()};
+    dateDialog.querySelectorAll('[data-date-reject]').forEach(button=>button.onclick=()=>rejectRequest(all.find(r=>r.id===button.dataset.dateReject)));
+    dateDialog.querySelectorAll('[data-date-action-id]').forEach(button=>button.onclick=()=>processRequest(all.find(r=>r.id===button.dataset.dateActionId)));
+    if(!dateDialog.open) dateDialog.showModal();
+}
 
 function reasonField(label) {
     return `<label>${label}<textarea required name="reason" maxlength="240" rows="3" placeholder="Explain why in 240 characters or fewer"></textarea></label>`;
 }
 
 function changeDay() {
-    if(data.closed.includes(selected)) {
-        confirmEdit('Resume processing?',`<p>Reopen ${pretty(selected)}. Moved pickups keep their new dates.</p>`,'Resume',async ()=>{
-            await adminCall('resume',{ day: selected });
+    const day=requestDateFilter||selected;
+    if(data.closed.includes(day)) {
+        confirmEdit('Resume processing?',`<p>Reopen ${pretty(day)}. Moved pickups keep their new dates.</p>`,'Resume',async ()=>{
+            await adminCall('resume',{ day });
             return 'Processing resumed';
         });
         return;
     }
     const moves=[];
-    let next=selected;
-    for(const row of atDay(selected)) {
-        while(next===selected||!isOpenDay(next)||data.closed.includes(next)||
+    let next=day;
+    for(const row of atDay(day)) {
+        while(next===day||!isOpenDay(next)||data.closed.includes(next)||
               booked(next)+moves.filter(m=>m.next===next).length>=MAX_BOOKINGS_PER_DAY) {
             next=shift(next,1);
             if(next>calendarLimit()) {
@@ -281,9 +328,9 @@ function changeDay() {
         }
         moves.push({row,next});
     }
-    confirmEdit('Suspend processing?',`<p>Close ${pretty(selected)} for pickups. ${moves.length?'The following pickups will move to the next available working day.':'No pickups need to move.'}</p>`+
+    confirmEdit('Suspend processing?',`<p>Close ${pretty(day)} for pickups. ${moves.length?'The following pickups will move to the next available working day.':'No pickups need to move.'}</p>`+
         moves.map(({row,next})=>`<p><b>${escapeText(owner(row).name)}</b><br>${pretty(next)} · ${escapeText(row.time)}</p>`).join('') + reasonField('Public suspension reason · visible to all students'),'Suspend day',async form=>{
-            await adminCall('suspend',{ day: selected, reason: form.get('reason'), moves: moves.map(m=>({id:m.row.id, destination:m.next})) });
+            await adminCall('suspend',{ day, reason: form.get('reason'), moves: moves.map(m=>({id:m.row.id, destination:m.next})) });
             return 'Processing suspended';
         },true);
 }
@@ -294,18 +341,18 @@ function requestRef(row) {
 }
 
 function requests() {
-    const all = selected ? atDay(selected) : data.requests;
+    const all = data.requests;
     const rows = all.filter(row => !filter || overdue(row)).sort((a,b) =>
         a.date.localeCompare(b.date) || TIME_SLOTS.indexOf(a.time)-TIME_SLOTS.indexOf(b.time) || a.stage-b.stage);
     const filteredRows = rows.filter(row => (!requestStage || String(row.stage) === requestStage) &&
         (!requestDateFilter || row.date === requestDateFilter));
     const actions=['Accept request','Confirm processing done','Mark as picked up'];
     const headings=['Accept request?','Mark ready for pickup?','Confirm document pickup?'];
-    const canSuspend = selected && selected >= today;
-    $('work').innerHTML=`${selected?'<button class="btn-link" id="back">← Pickup calendar</button>':''}
-        <div class="bar"><h1>${selected?pretty(selected):'Document requests'}</h1>
-        ${canSuspend?`<button id="suspend" class="${data.closed.includes(selected)?'btn-outline':'btn-danger-outline suspend-day'}">${data.closed.includes(selected)?'Resume processing':'Suspend processing'}</button>`:''}</div>
-        ${data.reasons?.[selected] ? `<p class="record">Suspended · ${escapeText(data.reasons[selected])}</p>` : ''}
+    const suspensionDate = requestDateFilter || selected;
+    const canSuspend = suspensionDate && suspensionDate >= today;
+    $('work').innerHTML=`<div class="bar"><h1>Document requests</h1>
+        ${canSuspend?`<button id="suspend" class="${data.closed.includes(suspensionDate)?'btn-outline':'btn-danger-outline suspend-day'}">${data.closed.includes(suspensionDate)?'Resume processing':'Suspend processing'}</button>`:''}</div>
+        ${data.reasons?.[suspensionDate] ? `<p class="record">${pretty(suspensionDate)} · Suspended · ${escapeText(data.reasons[suspensionDate])}</p>` : ''}
         <div class="history-filters">
         <input id="requestSearch" type="search" placeholder="Name, student number, document, reference or date" aria-label="Search active requests">
         <select id="requestStageFilter" aria-label="Filter requests by next action">
@@ -322,7 +369,7 @@ function requests() {
         ${r.movedFrom && r.moveReason ? `<p>Moved from ${pretty(r.movedFrom)} · ${escapeText(r.moveReason)}</p>` : ''}
         ${r.stage===0?`<button class="btn-danger-outline btn-sm" data-reject="${r.id}">Reject</button>`:''}
         <button class="btn-primary btn-sm" data-request="${r.id}">${actions[r.stage]}</button></article>`).join('')||
-        `<p class="record">${all.length?'No requests match these filters.':filter?'No overdue pickups.':data.closed.includes(selected)?'Processing suspended for this day.':'No pickups scheduled.'}</p>`}`;
+        `<p class="record">${all.length?'No requests match these filters.':filter?'No overdue pickups.':'No pickups scheduled.'}</p>`}`;
     const search = $('requestSearch');
     search.value = requestSearch;
     $('requestStageFilter').value = requestStage;
@@ -344,36 +391,33 @@ function requests() {
         $('noMatches').hidden = !filteredRows.length || matches > 0;
     };
     search.oninput();
-    $('work').querySelectorAll('[data-reject]').forEach(button => {
-        const row = rows.find(r=>r.id===button.dataset.reject);
-        button.onclick = () => confirmEdit('Reject request?',
-            `<p>${escapeText(owner(row).name)} · ${escapeText(row.doc)} · ${escapeText(requestRef(row))}</p>
-            <p>This releases the slot. The student will see your reason and can submit a new request.</p>` +
-            reasonField('Reason for rejection'), 'Reject request', async form => {
-                await adminCall('reject', { id: row.id, day: row.date, time: row.time, reason: form.get('reason') });
-                return 'Request rejected. The slot is available again.';
-            }, true);
-    });
+    $('work').querySelectorAll('[data-reject]').forEach(button => button.onclick=()=>rejectRequest(all.find(r=>r.id===button.dataset.reject)));
     $('overdueOnly').onclick = () => { filter = filter ? '' : 'overdue'; requests(); };
-    if(selected) {
-        $('back').onclick=()=>navigate('Calendar');
-        if (canSuspend) $('suspend').onclick=changeDay;
-    }
+    if (canSuspend) $('suspend').onclick=changeDay;
     document.querySelectorAll('[data-request]').forEach(button=>{
         const row=rows.find(r=>r.id===button.dataset.request);
         const collecting = row.stage === 2;
-        button.onclick=()=>confirmEdit(headings[row.stage],
-            `<p>${escapeText(owner(row).name)} · ${escapeText(row.user)}<br>
-            ${escapeText(row.doc)} · ${escapeText(row.purpose)}<br>${pretty(row.date)} · ${escapeText(row.time)}</p>
-            ${collecting?'<p>Confirm only after handing over the document. This closes the request and keeps it in the student’s history.</p><label>Actual pickup time (Philippines)<input type="datetime-local" name="pickedUpAt"></label><small>Leave blank for now, or enter an earlier handoff.</small>':''}`,
-            collecting?'Confirm pickup':row.stage?'Confirm':'Accept', async form=>{
-                if (collecting) {
-                    await adminCall('collect', { id: row.id, day: row.date, time: row.time, pickedUpAt: form.get('pickedUpAt') || undefined });
-                    return 'Pickup confirmed. Request completed.';
-                }
-                await adminCall('advance', { id: row.id, stage: row.stage, day: row.date });
-                return stages[row.stage + 1];
-            });
+        button.onclick=()=>processRequest(row);
+    });
+}
+
+function rejectRequest(row) {
+    if(!row)return;
+    confirmEdit('Reject request?',`<p>${escapeText(owner(row).name)} · ${escapeText(row.doc)} · ${escapeText(requestRef(row))}</p><p>This releases the slot. The student will see your reason and can submit a new request.</p>`+reasonField('Reason for rejection'),'Reject request',async form=>{
+        await adminCall('reject',{id:row.id,day:row.date,time:row.time,reason:form.get('reason')});
+        data.requests=data.requests.filter(item=>item.id!==row.id);
+        calendar();
+        return 'Request rejected. The slot is available again.';
+    },true);
+}
+
+function processRequest(row) {
+    if(!row)return;
+    const collecting=row.stage===2;
+    const headings=['Accept request?','Mark ready for pickup?','Confirm document pickup?'];
+    confirmEdit(headings[row.stage],`<p>${escapeText(owner(row).name)} · ${escapeText(row.user)}<br>${escapeText(row.doc)} · ${escapeText(row.purpose)}<br>${pretty(row.date)} · ${escapeText(row.time)}</p>${collecting?'<p>Confirm only after handing over the document. This closes the request and keeps it in the student’s history.</p><label>Actual pickup time (Philippines)<input type="datetime-local" name="pickedUpAt"></label><small>Leave blank for now, or enter an earlier handoff.</small>':''}`,collecting?'Confirm pickup':row.stage?'Confirm':'Accept',async form=>{
+        if(collecting){await adminCall('collect',{id:row.id,day:row.date,time:row.time,pickedUpAt:form.get('pickedUpAt')||undefined});return 'Pickup confirmed. Request completed.'}
+        await adminCall('advance',{id:row.id,stage:row.stage,day:row.date});return stages[row.stage+1];
     });
 }
 

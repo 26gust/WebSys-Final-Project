@@ -52,3 +52,23 @@
     border:1px solid var(--border); border-radius:8px; resize:vertical;
 }
 #noMatches { margin-top:18px; }
+.admin dialog.date-dialog {
+    width:min(860px,calc(100vw - 28px)); max-width:none; max-height:min(82dvh,780px);
+    padding:22px; border:1px solid var(--border); border-radius:16px; box-shadow:0 24px 70px #071b3b40;
+}
+.admin dialog.date-dialog::backdrop { background:#0b1f3b70; backdrop-filter:blur(2px); }
+.date-dialog-head,.date-dialog-footer { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.date-dialog-head h2 { margin:0; font-size:21px; }
+.date-dialog-head p { margin:5px 0 0; color:var(--text-muted); }
+.date-dialog-filters { display:grid; grid-template-columns:minmax(200px,1.4fr) repeat(2,minmax(135px,.7fr)) auto; align-items:center; gap:9px; margin:18px 0 12px; }
+.date-dialog-filters input,.date-dialog-filters select { min-width:0; width:100%; padding:10px; border:1px solid var(--border); border-radius:8px; font:inherit; background:white; }
+.date-dialog-list { max-height:52dvh; overflow:auto; }
+.date-dialog-list .record { display:flex; align-items:center; justify-content:space-between; gap:14px; }
+.date-dialog-list .record p { margin:6px 0 0; color:var(--text-muted); }
+.date-dialog-footer { justify-content:flex-end; margin-top:14px; }
+@media(max-width:700px) {
+    .admin dialog.date-dialog { padding:16px; }
+    .date-dialog-filters { grid-template-columns:1fr 1fr; }
+    .date-dialog-filters input { grid-column:1/-1; }
+    .date-dialog-list .record { align-items:flex-start; flex-wrap:wrap; }
+}
