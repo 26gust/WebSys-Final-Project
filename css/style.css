@@ -174,7 +174,7 @@ body {
 .sidebar {
     position: sticky;
     top: 0;
-    width: 244px;
+    width: 264px;
     height: 100vh;
     height: 100dvh;
     overflow-y: auto;
@@ -1419,7 +1419,7 @@ button:focus-visible { outline: 3px solid #579bf9; outline-offset: 1px; }
         padding: 20px 12px 12px;
         transition: width .18s ease-out;
     }
-    .main-wrapper { margin-left: 244px; transition: margin-left .18s ease-out; }
+    .main-wrapper { margin-left: 264px; transition: margin-left .18s ease-out; }
     .compact .main-wrapper { margin-left: 78px; }
     .sidebar-brand, .nav-item, .sidebar-footer { white-space: nowrap; }
     .sidebar-brand, .user-profile { padding-inline: 6px; overflow: hidden; }

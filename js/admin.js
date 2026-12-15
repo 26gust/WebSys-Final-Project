@@ -352,7 +352,8 @@ function requests() {
     const suspensionDate = requestDateFilter || selected;
     const canSuspend = suspensionDate && suspensionDate >= today;
     const isSuspended=data.closed.includes(suspensionDate), isFull=booked(suspensionDate)>=MAX_BOOKINGS_PER_DAY;
-    const dayNotice=isSuspended?`<p class="day-notice suspended">${pretty(suspensionDate)} · Processing suspended${data.reasons?.[suspensionDate]?` · ${escapeText(data.reasons[suspensionDate])}`:''}</p>`:holidays.has(suspensionDate)?`<p class="day-notice holiday">${pretty(suspensionDate)} · Holiday · ${escapeText(holidays.get(suspensionDate))}</p>`:isFull?`<p class="day-notice full">${pretty(suspensionDate)} · Fully booked · No slots available</p>`:'';
+    const holiday=holidayNameFor(suspensionDate);
+    const dayNotice=isSuspended?`<p class="day-notice suspended">${pretty(suspensionDate)} · Processing suspended${data.reasons?.[suspensionDate]?` · ${escapeText(data.reasons[suspensionDate])}`:''}</p>`:holiday?`<p class="day-notice holiday">${pretty(suspensionDate)} · Holiday · ${escapeText(holiday)}</p>`:isFull?`<p class="day-notice full">${pretty(suspensionDate)} · Fully booked · No slots available</p>`:'';
     $('work').innerHTML=`<div class="bar"><h1>Document requests</h1>
         ${canSuspend?`<button id="suspend" class="${data.closed.includes(suspensionDate)?'btn-outline':'btn-danger-outline suspend-day'}">${data.closed.includes(suspensionDate)?'Resume processing':'Suspend processing'}</button>`:''}</div>
         ${dayNotice}
@@ -363,7 +364,7 @@ function requests() {
             <option value="1">Confirm processing</option><option value="2">Mark as picked up</option>
         </select>
         <label class="request-date-filter">Appointment date <input id="appointmentDateFilter" type="date" aria-label="Filter by appointment date"></label>
-        <button id="overdueOnly" class="btn-outline btn-sm" aria-pressed="${Boolean(filter)}">${filter?'Show all':'Overdue only'} (${all.filter(overdue).length})</button></div>
+        <button id="overdueOnly" class="btn-outline btn-sm overdue-toggle ${filter?'is-active':''}" aria-pressed="${Boolean(filter)}">${filter?'Overdue only':'Show all'} (${all.filter(overdue).length})</button></div>
         <p id="noMatches" hidden>No matching requests.</p>
         ${filteredRows.map(r=>`<article class="record request-entry" data-search-date="${escapeText(r.date)}">
         <div class="details"><strong>${escapeText(owner(r).name)}</strong> <span class="tag state${r.stage}">${stages[r.stage]}</span>
