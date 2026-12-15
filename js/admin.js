@@ -285,7 +285,7 @@ function showDateDialog(date) {
         <div class="date-dialog-list">${visible.map(r=>`<article class="record">
             <div><strong>${escapeText(owner(r).name)}</strong> <span class="tag state${r.stage}">${stages[r.stage]}</span>
             ${overdue(r)?'<span class="tag state0">Overdue</span>':''}
-            <p>${escapeText(r.user)} · ${escapeText(r.doc)} · ${pretty(r.date)} · ${escapeText(r.time)}</p></div>
+            <p>${escapeText(r.user)} · ${escapeText(r.doc)} · ${escapeText(r.purpose)} · ${pretty(r.date)} · ${escapeText(r.time)}</p></div>
             ${r.stage===0?`<button type="button" class="btn-danger-outline btn-sm" data-date-reject="${r.id}">Reject</button>`:''}
             <button type="button" class="btn-primary btn-sm" data-date-action-id="${r.id}">${['Accept request','Confirm processing done','Mark as picked up'][r.stage]}</button></article>`).join('') || `<p class="record">${all.length?'No requests match these filters.':'No active requests for this date.'}</p>`}</div>
         <footer class="date-dialog-footer"><button type="button" class="btn-outline" data-view-more>View more in Requests</button></footer>`;
