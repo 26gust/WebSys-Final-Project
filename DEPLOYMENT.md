@@ -78,9 +78,9 @@ After merging, verify Render deployed the same commit as Vercel. Confirm a new r
 
 ### Vercel frontend
 
-Use the repository root and the Other framework preset. [vercel.json](vercel.json) runs `node build.js` and publishes `dist/`. The [build script](build.js) copies the HTML, stylesheet, app script, public scheduling rules and public images in `assets/` including the favicon. Confirm that the deployed page loads `/backend/config/rules.js` and `/assets/favicon.png`. Only the public rules file belongs under `dist/backend/`.
+Use the repository root and the Other framework preset. [vercel.json](vercel.json) runs `node build.js` and publishes `dist/`. The [build script](build.js) copies the three pages from [frontend/](frontend/) directly into `dist/` so the public paths stay `/`, `/student.html` and `/admin.html`. It also copies styles, scripts, public scheduling rules and images, including the favicon. Confirm that the deployed page loads `/backend/config/rules.js` and `/assets/favicon.png`. Only the public rules file belongs under `dist/backend/`.
 
-Redeploy Render, Vercel and the portal function after changing [scheduling rules](backend/config/rules.js). The 48-month window includes years where only recurring closures are configured. Check each year's proclamations and add special closures as announced, including separately declared Eid dates. See [Proclamation No. 1427 for 2027](https://lawphil.net/executive/proc/proc2026/proc_1427_2026.html). Update the academic year in [student.html](student.html) at rollover. If changing daily capacity, also update the PostgreSQL trigger and the calendar explanation.
+Redeploy Render, Vercel and the portal function after changing [scheduling rules](backend/config/rules.js). The 48-month window includes years where only recurring closures are configured. Check each year's proclamations and add special closures as announced, including separately declared Eid dates. See [Proclamation No. 1427 for 2027](https://lawphil.net/executive/proc/proc2026/proc_1427_2026.html). Update the academic year in [student.html](frontend/student.html) at rollover. If changing daily capacity, also update the PostgreSQL trigger and the calendar explanation.
 
 ## 5. Rehearse the demo
 
