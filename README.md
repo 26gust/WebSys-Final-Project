@@ -22,7 +22,7 @@ A Web Systems and Technologies group finals project for Rizal Technological Univ
 
 ## Admin dashboard
 
-Choose Admin on the [login page](index.html) and use a provisioned staff account. Students go to [student.html](student.html) and staff go to [admin.html](admin.html). Server checks protect account information and actions.
+Choose Admin on the [login page](frontend/index.html) and use a provisioned staff account. Students go to [student.html](frontend/student.html) and staff go to [admin.html](frontend/admin.html). Server checks protect account information and actions.
 
 - Open **Requests** or select a working day. Accept a pending request to start processing, then confirm preparation to mark it ready. Older approved rows start in Processing.
 - Choose **Suspend processing** to review new dates before moving pickups. Reopening a date keeps those new schedules. Use Refresh to see other users' changes.
@@ -36,7 +36,7 @@ The portal uses its own accounts. Self-registration, email login and delivery, R
 
 | Component | Responsibility |
 | --- | --- |
-| [HTML](index.html), [CSS](css/style.css) and [JavaScript](js/app.js) on Vercel | Login, dashboard, calendar, request wizard, appointment management and notifications |
+| [HTML](frontend/index.html), [CSS](css/style.css) and [JavaScript](js/app.js) on Vercel | Login, dashboard, calendar, request wizard, appointment management and notifications |
 | [Node.js and Express](backend/server.js) on Render | JSON API, bcrypt password checks, 24-hour signed tokens, session validation and appointment updates |
 | [Shared scheduling rules](backend/config/rules.js) | Working days, holidays, pickup windows and calendar bounds used by the browser and API |
 | [Supabase Edge Function](backend/portal-handler.mjs) | Admin login, account changes, approvals, suspended dates and preview bookings |
