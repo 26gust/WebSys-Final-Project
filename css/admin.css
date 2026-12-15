@@ -1,4 +1,3 @@
-.demo-note { font-size:14px; color:var(--text-body); margin-bottom:22px; }
 .admin #queue { background:white; color:var(--primary); }
 .admin #queue:hover { background:var(--accent-soft); }
 .admin .calendar-day:disabled { opacity:.72; }
@@ -23,7 +22,7 @@
 .state2 { background:#dcfce7; color:#176343; }
 .done { color:#176343; }
 .tools { gap:4px; }
-.tools button:disabled { opacity:.26; cursor:default; }
+.tools button:disabled { opacity:.60; cursor:default; }
 .tools button:last-child, .admin [role=alert] { color:#be2534; }
 .admin footer { justify-content:flex-end; }
 .admin dialog label { display:block; margin-top:16px; font-size:14px; }
@@ -34,7 +33,7 @@
     .tools { width:100%; justify-content:flex-end; border-top:1px solid var(--border); padding-top:6px; }
     .admin .calendar-day .cal-event-pill { color:transparent; }
     .admin .calendar-day.paused .cal-event-pill { background:#9333ea; }
-    .admin #resetDemo { font-size:11px; padding:5px; max-width:58px; white-space:normal; }
+    .admin #refresh { font-size:11px; padding:5px; max-width:58px; white-space:normal; }
 }
 @media(max-width:600px) {
     .admin .calendar-day.has-pickup .cal-event-pill { background:#2563eb; }
@@ -42,3 +41,8 @@
     .admin .calendar-day.holiday-day .cal-event-pill { background:#d97706; }
     .admin .calendar-day.fully-booked .cal-event-pill { background:#dc2626; }
 }
+.admin .suspend-day { background:#be2534; border-color:#be2534; color:white; }
+.admin .suspend-day:hover { background:#991b1b; }
+.admin dialog { max-height:90dvh; overflow:auto; }
+.admin form[inert] { opacity:.75; }
+.admin .tools button[title="Unlock"] { color:#92400e; }

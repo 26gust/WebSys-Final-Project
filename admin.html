@@ -4,34 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/png" href="assets/favicon.png">
-    <title>RTU Administration · Prototype</title>
+    <title>RTU Administration</title>
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/admin.css">
 </head>
 <body class="admin">
 
-    <!-- =========================================================
-         1. LOGIN SCREEN
-         ========================================================= -->
-    <div id="loginScreen" class="screen active">
-        <div class="login-container">
-            <div class="login-split-layout">
-                <div class="image-field">
-                    <img src="assets/rtu-logo.png" alt="Rizal Technological University Logo">
-                </div>
-
-                <div class="login-box">
-<nav class="role-tabs" aria-label="Portal"><a href="index.html">Student</a><a href="admin.html" aria-current="page">Admin</a></nav>
-                    <div class="logo-section">
-                        <h1>RTU Administration</h1>
-                        <p>Management Information System Office</p>
-                    </div>
-                    <p class="demo-note">This prototype uses sample data in this browser. Changes won’t affect student accounts or bookings.</p>
-                    <button class="btn-primary btn-full" id="enter">Open admin demo</button>
-                </div>
-            </div>
-        </div>
-    </div>
     <div id="bookingScreen" class="screen app-shell">
 
         <!-- Left Sidebar -->
@@ -67,7 +45,7 @@
                     <div id="sidebarAvatar" class="avatar">MA</div>
                     <div class="user-meta">
                         <span id="userName" class="user-name">MISO Admin</span>
-                        <span id="userStudentNumber" class="user-id">Demo account</span>
+                        <span id="userStudentNumber" class="user-id"></span>
                     </div>
                 </div>
                 <button type="button" id="logoutBtn" class="btn-secondary btn-sm" title="Log out" aria-label="Log out"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3H4V21H10M9 12H21M16 7L21 12L16 17"/></svg><span>Log out</span></button>
@@ -90,9 +68,9 @@
                     RTU Administration
                 </div>
                 <div class="topbar-right">
-                    <span id="academicYear" class="academic-year">Demo data</span>
+                    <span id="academicYear" class="academic-year">MISO</span>
 
-                    <button class="btn-outline btn-sm" id="resetDemo">Reset demo</button>
+                    <button class="btn-outline btn-sm" id="refresh">Refresh</button>
                 </div>
             </header>
             <main class="main-content">
@@ -138,6 +116,8 @@
     <dialog id="modal"></dialog>
     <div id="toast" role="status" hidden></div>
     <script src="backend/config/rules.js"></script>
+    <div id="busy" role="status" hidden><span></span></div>
+    <script src="js/portal.js"></script>
     <script src="js/admin.js"></script>
 </body>
 </html>

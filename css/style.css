@@ -1062,7 +1062,7 @@ body {
     font-weight: 600;
 }
 
-.status-processing {
+.status-pending, .status-processing {
     background: var(--warning-bg);
     color: var(--warning-text);
 }
@@ -1598,7 +1598,7 @@ dialog p { margin: 12px 0; font-size: 14px; color: var(--text-body); }
         z-index: 12;
         transform: translateX(-100%);
         visibility: hidden;
-        transition: transform .22s ease, visibility 0s .22s;
+        transition: transform .26s cubic-bezier(.25,.8,.25,1), visibility 0s .26s;
     }
     #bookingScreen:not(.drawer-open) :is(#shade, .sidebar) { pointer-events: none; }
     .drawer-open .sidebar {
@@ -1609,11 +1609,11 @@ dialog p { margin: 12px 0; font-size: 14px; color: var(--text-body); }
     #shade {
         visibility: hidden;
         opacity: 0;
-        transition: opacity .22s ease, visibility 0s .22s;
+        transition: opacity .26s cubic-bezier(.25,.8,.25,1), visibility 0s .26s;
         display: block;
         position: fixed;
-        inset: 0 0 0 244px;
-        background: #091c3f70;
+        inset: 0;
+        background: #091c3f52;
         border: none;
         z-index: 11;
     }
@@ -1748,6 +1748,12 @@ dialog p { margin: 12px 0; font-size: 14px; color: var(--text-body); }
 }
 
 .role-tabs { display:flex; gap:4px; padding:4px; margin-bottom:22px; border-radius:10px; background:#edf2fa; }
-.role-tabs a { flex:1; padding:7px; text-align:center; font-size:13px; font-weight:650; text-decoration:none; color:var(--primary); border-radius:7px; }
-.role-tabs a:hover { background:#dbeafe; }
-.role-tabs a[aria-current] { background:#ffcb36; color:#102444; }
+.role-tabs button { border:0; background:transparent; cursor:pointer; transition:background-color .16s, color .16s; flex:1; padding:7px; text-align:center; font-size:13px; font-weight:650; text-decoration:none; color:var(--primary); border-radius:7px; }
+.role-tabs button:hover { background:#dbeafe; }
+.role-tabs button[aria-pressed="true"] { background:#ffcb36; color:#102444; }
+
+.calendar-day.paused, .day-reason.paused { background:#f3e8ff; color:#6b21a8; border-color:#ab77ee; }
+.paused .cal-event-pill { background:#e9d5ff; color:#6b21a8; }
+@media(max-width:600px) {
+    .calendar-day.paused .cal-event-pill { background:#9333ea; color:transparent; }
+}

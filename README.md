@@ -2,30 +2,35 @@
 
 A Web Systems and Technologies group finals project for Rizal Technological University, Pasig Campus. This standalone prototype lets students request academic records and schedule pickup at the Management Information System Office (MISO).
 
-[Student portal](https://websysg6.vercel.app/) · [API health check](https://websys-final-project.onrender.com/api/health) · [Setup and deployment](DEPLOYMENT.md)
-https://websys-final-project-git-codex-admin-prototype-26gust.vercel.app/admin.html
+[Student portal](https://websysg6.vercel.app/) · [Student and admin preview](https://websys-final-project-git-admin-prototype-26gust.vercel.app/) · [API health check](https://websys-final-project.onrender.com/api/health) · [Setup and deployment](DEPLOYMENT.md)
 
 ## Project scope
 
 1. **Sign in** with a student number and password for a pre-provisioned account. Three failed attempts lock the account. A new login replaces the previous session.
 2. **Request a document** from the catalog or start from an available calendar date. Choose a Student Registration Form, Grade Slip, or Certificate of Enrollment. Select a purpose or enter one under Other.
-3. **Schedule pickup** by choosing a date and one-hour window. Review the details and the PHP 50 fee for one copy. The API approves valid requests immediately when capacity remains.
+3. **Schedule pickup** by choosing a date and one-hour window. Review the details and the PHP 50 fee for one copy. A valid request reserves a slot and waits for MISO approval.
 4. **Track or change a request** in My Requests or Appointments. Search by document or reference, filter by status, reschedule, or cancel. Cancellation releases the slot.
 5. **Collect the document** at MISO. Pay at the campus cashier and bring the receipt, student ID, and request reference.
 
 ## Scheduling and notifications
 
-- **Processing** takes one working day for all three documents in the demo. Dates use Philippine time. Weekends and configured holidays are closed. For an existing request, the processing period starts on its original request date.
+- **Earliest pickup** is one working day after submission for all three documents in the demo. Dates use Philippine time. Weekends and configured holidays are closed. For an existing request, the processing period starts on its original request date.
 - **Capacity** is 10 bookings per day across all students and time windows. Every record except a cancelled one counts, including completed pickups. The calendar shows campus totals and the signed-in student's own requests. PostgreSQL checks capacity when a request is saved.
 - **Calendar range** covers the current month and the next 47 months. Recent pickup history can extend it back by up to three months. Availability updates when the portal fetches data.
-- **Ready for Pickup** is an estimate based on the pickup date for automatically approved requests. The portal cannot confirm that staff prepared or released a document.
+- **Ready for Pickup** appears when an admin confirms preparation. A pickup date alone never advances a request. Collection is outside the portal.
 - **Notifications** cover approvals, schedule changes, cancellations, full dates, pickup reminders and payment instructions. Each browser keeps up to 100 entries per account, including read status. The portal clears entries at 30 days. History does not sync across devices.
+
+## Admin dashboard
+
+Choose Admin on the [login page](index.html) and use a provisioned staff account. Students go to [student.html](student.html) and staff go to [admin.html](admin.html). Server checks protect account information and actions.
+
+- Open **Requests** or select a working day. Accept a pending request to start processing, then confirm preparation to mark it ready. Older approved rows start in Processing.
+- Choose **Suspend processing** to review new dates before moving pickups. Reopening a date keeps those new schedules. Use Refresh to see other users' changes.
+- **Account settings** supports adding and editing students, unlocking accounts, resetting passwords and deleting accounts without request history. Every change requires the admin password. A reset also ends the student's session. The alumni flag changes the record only.
 
 ## Scope boundaries
 
 The portal uses its own accounts. Self-registration, email login and delivery, RTU portal integration, current-enrollment verification, online payment and digital document delivery are outside this demo. The database retains alumni information and login returns `isAlumni`.
-
-The admin login and dashboard are deferred. Staff cannot manually approve requests, confirm processing or collection, suspend a date, reset passwords or unlock accounts through the portal. **Processing Suspended** is a calendar legend only. A database operator can use the [manual account recovery procedure](DEPLOYMENT.md#manual-account-recovery).
 
 ## Implementation
 
@@ -34,9 +39,12 @@ The admin login and dashboard are deferred. Staff cannot manually approve reques
 | [HTML](index.html), [CSS](css/style.css) and [JavaScript](js/app.js) on Vercel | Login, dashboard, calendar, request wizard, appointment management and notifications |
 | [Node.js and Express](backend/server.js) on Render | JSON API, bcrypt password checks, 24-hour signed tokens, session validation and appointment updates |
 | [Shared scheduling rules](backend/config/rules.js) | Working days, holidays, pickup windows and calendar bounds used by the browser and API |
-| Supabase PostgreSQL | [Student and appointment records](database/schema.sql), [login attempts, active sessions and daily capacity](database/migration_001.sql) |
+| [Supabase Edge Function](backend/portal-handler.mjs) | Admin login, account changes, approvals, suspended dates and preview bookings |
+| Supabase PostgreSQL | [Admin sessions and suspension checks](database/migration_002.sql), [Student and appointment records](database/schema.sql), [login attempts, active sessions and daily capacity](database/migration_001.sql) |
 
 ## API reference
+
+This table describes the Express code in this branch. The preview shares the production database. Before the manual merge, Render still approves requests from the old production site. New requests from the Vercel preview use the portal function to verify the student session through Render and save a pending request.
 
 The hosted API base is `https://websys-final-project.onrender.com/api`. Send JSON for login and appointment changes. Login returns `token`, `sessionId` and a `user` object with `studentNumber`, `fullName`, `email` and `isAlumni`. For protected routes the portal sends `Authorization: Bearer <token>` and `x-session-id: <sessionId>`. The API checks the signed session against the student's active session.
 

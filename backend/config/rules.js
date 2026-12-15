@@ -99,3 +99,7 @@ function dateError(iso, documentType, requestedOn, time, now = new Date()) {
 if (typeof module !== 'undefined') {
     module.exports = { PROCESSING_DAYS, TIME_SLOTS, manilaDate, requestDate, dateError, calendarLimit, earliestPickup, holidayNameFor };
 }
+
+if (typeof Deno !== 'undefined') {
+    globalThis.portalRules = { PROCESSING_DAYS, TIME_SLOTS, manilaDate, dateError, calendarLimit, isOpenDay };
+}
