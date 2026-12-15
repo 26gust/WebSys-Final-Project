@@ -17,16 +17,22 @@ A Web Systems and Technologies group finals project for Rizal Technological Univ
 - **Earliest pickup** is one working day after submission for all three documents in the demo. Dates use Philippine time. Weekends and configured holidays are closed. For an existing request, the processing period starts on its original request date.
 - **Capacity** is 10 bookings per day across all students and time windows. Every record except a cancelled one counts, including completed pickups. The calendar shows campus totals and the signed-in student's own requests. PostgreSQL checks capacity when a request is saved.
 - **Calendar range** covers the current month and the next 47 months. Recent pickup history can extend it back by up to three months. Availability updates when the portal fetches data.
-- **Ready for Pickup** appears when an admin confirms preparation. A pickup date alone never advances a request. Collection is outside the portal.
+- **Ready for Pickup** appears when an admin confirms preparation. A pickup date alone never advances a request. After handoff, staff select **Mark as picked up** and confirm. The request becomes **Completed** and stays in My Requests.
 - **Notifications** cover approvals, schedule changes, cancellations, full dates, pickup reminders and payment instructions. Each browser keeps up to 100 entries per account, including read status. The portal clears entries at 30 days. History does not sync across devices.
 
 ## Admin dashboard
 
 Choose Admin on the [login page](frontend/index.html) and use a provisioned staff account. Students go to [student.html](frontend/student.html) and staff go to [admin.html](frontend/admin.html). Server checks protect account information and actions.
 
-- Open **Requests** or select a working day. Accept a pending request to start processing, then confirm preparation to mark it ready. Older approved rows start in Processing.
+- Open **Requests** or select a working day. Accept a pending request to start processing, then confirm preparation to mark it ready. Older approved rows start in Processing. Requests lists open items oldest first, including past dates beyond the calendar window. Nothing closes automatically.
 - Choose **Suspend processing** to review new dates before moving pickups. Reopening a date keeps those new schedules. Use Refresh to see other users' changes.
 - **Account settings** supports adding and editing students, unlocking accounts, resetting passwords and deleting accounts without request history. Every change requires the admin password. A reset also ends the student's session. The alumni flag changes the record only.
+
+## Transaction history
+
+Both dashboards have a **Transaction History** page. Students see their own completed and cancelled requests. Staff can search across students by name or student number. Both views support document and reference searches, status filters and additional results in groups of 20.
+
+The scheduled slot stays separate from the actual pickup or cancellation time. When confirming pickup, leave the time blank to record the current time or enter the actual earlier handoff in Philippine time. The database rejects times before the request or in the future. Older transactions with no recorded timestamp show “Time not recorded.” The calendar window and notification expiry do not delete this history.
 
 ## Scope boundaries
 

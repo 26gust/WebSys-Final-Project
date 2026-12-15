@@ -49,6 +49,9 @@
                     <li>
                         <button type="button" class="nav-item" data-view="appointmentsView" data-breadcrumb="Appointments" title="Appointments" aria-label="Appointments"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5H21V21H3ZM7 3V7M17 3V7M3 10H21M9 15L11 17L15 13"/></svg><span>Appointments</span></button>
                     </li>
+                    <li>
+                        <button type="button" class="nav-item" data-view="historyView" data-breadcrumb="Transaction History" title="Transaction History" aria-label="Transaction History"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5V10H8M3 10A9 9 0 1 1 5 18M12 7V12L16 14"/></svg><span>Transaction History</span></button>
+                    </li>
                 </ul>
             </nav>
 
@@ -379,6 +382,8 @@
                 <!-- -------------------------------------------------
                      VIEW 4: APPOINTMENTS
                      ------------------------------------------------- -->
+                <section id="historyView" class="view" data-schedule></section>
+
                 <section id="appointmentsView" class="view">
                     <div class="page-eyebrow">&bull; Rizal Technological University</div>
                     <div class="page-header">
@@ -457,6 +462,7 @@
     <div id="busy" role="status" hidden><span></span></div>
     <script src="backend/config/rules.js"></script>
     <script src="js/portal.js"></script>
+    <script src="js/history.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

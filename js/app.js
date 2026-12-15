@@ -284,6 +284,9 @@ function switchView(viewId, breadcrumbText) {
     if (viewId === 'requestView') {
         closeCalendarPopover();
         showDocumentCatalog();
+    } else if (viewId === 'historyView') {
+        renderHistory(byId('historyView'), appointments);
+        loadAppointments();
     } else if (viewId === 'homeView') {
         renderHomeCalendar();
     }
@@ -459,6 +462,7 @@ function renderSchedule() {
     renderRequestsTable();
     renderAppointmentsView();
     renderNotifications();
+    if (byId('historyView').classList.contains('active')) renderHistory(byId('historyView'), appointments);
 }
 
 async function refreshAfterSave(row, message) {
@@ -607,7 +611,7 @@ function renderRequestsTable() {
                     <div class="request-detail-box">
                         ${status === 'Cancelled' ? '' : `<div class="tracker">
                             <span>${status === 'Pending' ? 'Pending review' : 'Approved'}</span><span class="${status === 'Pending' ? 'pending' : ''}">Processing</span>
-                            <span class="${['Pending','Processing'].includes(status) ? 'pending' : ''}">Ready for pickup</span>
+                            <span class="${['Pending','Processing'].includes(status) ? 'pending' : ''}">${status === 'Completed' ? 'Picked up' : 'Ready for pickup'}</span>
                         </div>`}
                         <div><strong>Purpose:</strong> ${escapeHtml(apt.purpose || '—')}</div>
                         <div><strong>Pickup Date:</strong> ${escapeHtml(pickupLabel)} · ${escapeHtml(timeRange(apt.pickup_time))}</div>
@@ -1017,6 +1021,7 @@ function renderHomeCalendar() {
         const { holiday: holidayName, open, count, left, badges } = status;
         const isFullyBooked = left === 0;
         const cancelled = isChosenInRequest && dayEvents.every(ev => ev.status === 'Cancelled');
+        const collected = isChosenInRequest && !cancelled && dayEvents.every(ev => ['Completed','Cancelled'].includes(ev.status));
         const hasReady = isChosenInRequest && !isFullyBooked && dayEvents.some(ev => ev.isReady);
 
         const interactive = open || tapCalendar.matches;
@@ -1034,7 +1039,7 @@ function renderHomeCalendar() {
             classes.push('fully-booked'); // Red
         } else if (holidayName) {
             classes.push('holiday-day'); // Yellow automatically on holidays
-        } else if (cancelled) {
+        } else if (cancelled || collected) {
             classes.push('cancelled-day');
         } else if (isChosenInRequest && hasReady) {
             classes.push('ready-pickup'); // Green
@@ -1042,7 +1047,7 @@ function renderHomeCalendar() {
             classes.push('has-pickup'); // Blue
         }
 
-        const label = (suspendedDays.has(currentISO) && 'Suspended') || holidayName || (cancelled ? 'Cancelled' : dayEvents.length > 1 ? `${dayEvents.length} requests` : dayEvents[0]?.label);
+        const label = (suspendedDays.has(currentISO) && 'Suspended') || holidayName || (cancelled ? 'Cancelled' : collected ? 'Picked up' : dayEvents.length > 1 ? `${dayEvents.length} requests` : dayEvents[0]?.label);
         const capacity = open && countsLoaded ? (left ? `${left} left` : 'Full') : '';
         const details = open ? [
             countsLoaded && count > 0 ? `${count} / ${MAX_BOOKINGS_PER_DAY} booked · ${left} left` : capacity,

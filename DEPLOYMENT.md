@@ -2,7 +2,7 @@
 
 The student portal runs on [Vercel](https://websysg6.vercel.app/). Its [Express API on Render](https://websys-final-project.onrender.com/api/health) connects to Supabase PostgreSQL. Use Node.js 22, npm and Python 3 for the local commands below.
 
-**For the existing group deployment, skip database initialization.** The project already has migrations 001 and 002 and the portal function. **The preview uses the same accounts, suspensions and bookings as production.** Use a separate Supabase project and synthetic accounts for testing.
+**For the existing group deployment, skip database initialization.** The project already has migrations 001 through 004 and the portal function. **The preview uses the same accounts, suspensions and bookings as production.** Use a separate Supabase project and synthetic accounts for testing.
 
 ## 1. Configure the API
 
@@ -49,6 +49,8 @@ Skip the schema and sample accounts. If upgrading from the original base tables 
 
 For a new installation or an upgrade from migration 001, enable pgcrypto in the extensions schema and run [migration_002.sql](database/migration_002.sql) once. Check that anonymous and authenticated clients cannot access the admin tables or call the password functions. Use a unique random password and the private hash command above. Insert the username and bcrypt hash into `public.portal_admins(username, password_hash)` using the SQL Editor. Keep the password outside Git. A new login replaces the previous four-hour session. Five failed password checks trigger a ten-minute cooldown.
 
+Before deploying the history feature, run [migration_003.sql](database/migration_003.sql) and then [migration_004.sql](database/migration_004.sql) once per project. The first records closure times on status changes. The second restricts the cross-student history query to the service role with a valid admin session. Leave missing historical timestamps empty.
+
 Deploy the Supabase Edge Function named `portal` with [backend/portal.mjs](backend/portal.mjs) as its index.js, plus [portal-handler.mjs](backend/portal-handler.mjs) and [config/rules.js](backend/config/rules.js) at the same relative paths. The function authenticates its own admin sessions and delegates student verification to Render. Set gateway JWT verification off for this function only. Use the hosted function's built-in Supabase URL and service role key. Never copy the key into the frontend.
 
 For a separate test deployment, update the Render address in the function's booking check and both service URLs in [js/portal.js](js/portal.js) to target the same test project. **Local admin actions use the hosted portal function unless you change its URL.** Preview bookings use the function while Render tracks main. Local bookings and the production domain use Express.
@@ -89,6 +91,7 @@ Redeploy Render, Vercel and the portal function after changing [scheduling rules
 - Choose an available date at least one working day ahead. Submit a request, reload, then search for the reference in My Requests.
 - In a second browser, sign in as Admin, select the date, accept the request and confirm preparation. Refresh the student dashboard to verify each status. Test suspensions and account changes on isolated data only.
 - Reschedule, switch between requests to check their pickup times, then cancel one. Verify that the slot is released and the notification history updates.
+- On isolated test records, confirm pickup and cancel another request. Verify both history pages show the correct outcomes in Philippine time and a different student cannot see them.
 - Mark notifications as read and reload in the same browser. Confirm logout and sign in again.
 
 If a save is followed by a refresh warning, reload My Requests and check the reference before retrying. A 503 during session verification is retryable. A 423 means the account is locked. For other responses, see the [API reference](README.md#api-reference).

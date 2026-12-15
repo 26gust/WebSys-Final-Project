@@ -5,6 +5,7 @@ const escapeText = str => String(str).replaceAll('&','&amp;').replaceAll('<','&l
 const pretty = iso => new Date(iso).toLocaleDateString('en-US',{timeZone:'UTC',dateStyle:'long'});
 const shift = (date,days) => new Date(Date.parse(date)+days*86400000).toISOString().slice(0,10);
 const atDay = date => data.requests.filter(r => r.date === date);
+const booked = date => atDay(date).length + (data.completedCounts?.[date] || 0);
 const owner = r => data.users.find(u => u.id === r.user) || { name: 'Student', id: r.user };
 
 let data = { users: [], requests: [], closed: [] };
@@ -86,6 +87,7 @@ function confirmEdit(title,content,submit,apply,danger=false) {
 
 const icons = {
     Calendar:'M3 5H21V21H3ZM7 3V7M17 3V7M3 10H21M9 15L11 17L15 13',
+    'Transaction History':'M3 5V10H8M3 10A9 9 0 1 1 5 18M12 7V12L16 14',
     Requests:'M4 4H20V21H4ZM8 9H9M12 9H16M8 14H9M12 14H16',
     'Account settings':'M16 8A4 4 0 1 1 8 8A4 4 0 1 1 16 8M4 21V19Q4 14 12 14T20 19V21',
     Locked:'M7 11V7A5 5 0 0 1 17 7V11M5 11H19V21H5ZM12 15V17',
@@ -95,7 +97,7 @@ const icons = {
     Delete:'M3 6H21M9 6V3H15V6M6 6L7 21H17L18 6M10 10V17M14 10V17'
 };
 const icon = name => `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[name]}"/></svg>`;
-$('adminNav').innerHTML = ['Calendar','Requests','Account settings'].map(name =>
+$('adminNav').innerHTML = ['Calendar','Requests','Transaction History','Account settings'].map(name =>
     `<button class="nav-item" title="${name}" aria-label="${name}">${icon(name)}<span>${name}</span></button>`).join('');
 function navigate(name,date='') {
     shell.classList.remove('drawer-open');
@@ -139,7 +141,22 @@ function render() {
     $('work').classList.toggle('active',page!=='Calendar');
     if(page==='Calendar') calendar();
     else if(page==='Requests') requests();
+    else if(page==='Transaction History') showAdminHistory();
     else accounts();
+}
+
+async function showAdminHistory() {
+    const panel = document.createElement('div');
+    panel.textContent = 'Loading transaction history…';
+    $('work').replaceChildren(panel);
+    try {
+        const rows = await adminCall('history');
+        if (!panel.isConnected) return;
+        const names = new Map(data.users.map(user => [user.id,user.name]));
+        renderHistory(panel, rows, names);
+    } catch {
+        panel.textContent = 'Could not load history. Select Refresh to retry.';
+    }
 }
 
 function calendar() {
@@ -156,9 +173,9 @@ function calendar() {
         const rows=atDay(date);
         const holiday=holidayNameFor(date);
         const suspended=data.closed.includes(date);
-        const disabled=!isOpenDay(date)||date<today;
+        const disabled=!isOpenDay(date)||(date<today && !rows.length);
         const done=rows.length&&rows.every(r=>r.stage===2);
-        const style=suspended?'paused':holiday?'holiday-day':rows.length>=MAX_BOOKINGS_PER_DAY?'fully-booked':done?'ready-pickup':rows.length?'has-pickup':'';
+        const style=suspended?'paused':holiday?'holiday-day':booked(date)>=MAX_BOOKINGS_PER_DAY?'fully-booked':done?'ready-pickup':rows.length?'has-pickup':'';
         const label=suspended?'Suspended':holiday|| (rows.length?rows.length+(done?' ready':' scheduled'):'');
         cells+=`<button class="calendar-day ${style} ${disabled?'closed':'clickable-day'} ${date===today?'today':''}"
             data-date="${date}" ${disabled?'disabled':''} title="${pretty(date)} ${label}">
@@ -186,7 +203,7 @@ function changeDay() {
     let next=selected;
     for(const row of atDay(selected)) {
         while(next===selected||!isOpenDay(next)||data.closed.includes(next)||
-              atDay(next).length+moves.filter(m=>m.next===next).length>=MAX_BOOKINGS_PER_DAY) {
+              booked(next)+moves.filter(m=>m.next===next).length>=MAX_BOOKINGS_PER_DAY) {
             next=shift(next,1);
             if(next>calendarLimit()) {
                 confirmEdit('No available dates','<p>There is no room to move all pickups.</p>','OK',()=>{});
@@ -203,23 +220,35 @@ function changeDay() {
 }
 
 function requests() {
-    const rows=(selected?atDay(selected):[...data.requests]).sort((a,b)=>a.stage-b.stage||a.date.localeCompare(b.date));
+    const rows=(selected?atDay(selected):[...data.requests]).sort((a,b)=>a.date.localeCompare(b.date)||a.stage-b.stage);
+    const actions=['Accept request','Confirm processing done','Mark as picked up'];
+    const headings=['Accept request?','Mark ready for pickup?','Confirm document pickup?'];
+    const canSuspend = selected && selected >= today;
     $('work').innerHTML=`${selected?'<button class="btn-link" id="back">← Pickup calendar</button>':''}
         <div class="bar"><h1>${selected?pretty(selected):'Document requests'}</h1>
-        ${selected?`<button id="suspend" class="${data.closed.includes(selected)?'btn-outline':'btn-danger-outline suspend-day'}">${data.closed.includes(selected)?'Resume processing':'Suspend processing'}</button>`:''}</div>
+        ${canSuspend?`<button id="suspend" class="${data.closed.includes(selected)?'btn-outline':'btn-danger-outline suspend-day'}">${data.closed.includes(selected)?'Resume processing':'Suspend processing'}</button>`:''}</div>
         ${rows.map(r=>`<article class="record">
         <div class="details"><strong>${escapeText(owner(r).name)}</strong> <span class="tag state${r.stage}">${stages[r.stage]}</span>
+        ${r.date<today?'<span class="tag state0">Past due</span>':''}
         <p>${escapeText(r.doc)} · ${escapeText(r.purpose)}</p><small>${pretty(r.date)} · ${escapeText(r.time)} · ${escapeText(owner(r).id)}</small></div>
-        ${r.stage<2?`<button class="btn-primary btn-sm" data-request="${r.id}">${r.stage?'Confirm processing done':'Accept request'}</button>`:'<b class="done">✓ Confirmed</b>'}</article>`).join('')||
+        <button class="btn-primary btn-sm" data-request="${r.id}">${actions[r.stage]}</button></article>`).join('')||
         `<p class="record">${data.closed.includes(selected)?'Processing suspended for this day.':'No pickups scheduled.'}</p>`}`;
     if(selected) {
         $('back').onclick=()=>navigate('Calendar');
-        $('suspend').onclick=changeDay;
+        if (canSuspend) $('suspend').onclick=changeDay;
     }
     document.querySelectorAll('[data-request]').forEach(button=>{
         const row=rows.find(r=>r.id===button.dataset.request);
-        button.onclick=()=>confirmEdit(row.stage?'Mark ready for pickup?':'Accept request?',
-            `<p>${escapeText(owner(row).name)} · ${escapeText(row.doc)}<br>${pretty(row.date)} · ${escapeText(row.time)}</p>`,row.stage?'Confirm':'Accept',async ()=>{
+        const collecting = row.stage === 2;
+        button.onclick=()=>confirmEdit(headings[row.stage],
+            `<p>${escapeText(owner(row).name)} · ${escapeText(row.user)}<br>
+            ${escapeText(row.doc)} · ${escapeText(row.purpose)}<br>${pretty(row.date)} · ${escapeText(row.time)}</p>
+            ${collecting?'<p>Confirm only after handing over the document. This closes the request and keeps it in the student’s history.</p><label>Actual pickup time (Philippines)<input type="datetime-local" name="pickedUpAt"></label><small>Leave blank for now, or enter an earlier handoff.</small>':''}`,
+            collecting?'Confirm pickup':row.stage?'Confirm':'Accept', async form=>{
+                if (collecting) {
+                    await adminCall('collect', { id: row.id, day: row.date, time: row.time, pickedUpAt: form.get('pickedUpAt') || undefined });
+                    return 'Pickup confirmed. Request completed.';
+                }
                 await adminCall('advance', { id: row.id, stage: row.stage, day: row.date });
                 return stages[row.stage + 1];
             });

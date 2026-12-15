@@ -7,12 +7,13 @@ function fixture() {
     const checks = [];
     const db = {
         from(table) {
+            const filters = [];
             const query = {
                 select() { return this; },
-                eq() { return this; },
+                eq(key, value) { filters.push([key, value]); return this; },
                 gt() { return this; },
                 in(key, values) { writes.at(-1).expected = values; return this; },
-                update(fields) { writes.push({ table, fields }); return this; },
+                update(fields) { writes.push({ table, fields, filters }); return this; },
                 single() { return { data: {} }; },
                 maybeSingle() { return { data: { username: 'tester' } }; }
             };
@@ -24,7 +25,7 @@ function fixture() {
             return { data: args.p_password === 'correct' };
         }
     };
-    const handle = portalHandler(db, { isOpenDay: () => true });
+    const handle = portalHandler(db, { isOpenDay: () => true, TIME_SLOTS: ['10:00 AM'] });
     async function send(action, fields = {}, token = 'a'.repeat(72)) {
         return handle(new Request('https://local.test/', {
             method: 'POST', headers: { authorization: 'Bearer ' + token },
@@ -51,7 +52,7 @@ test('every account change requires a separate admin password check', async () =
     assert.equal((await send('unlock', { id })).status, 403);
     assert.equal(checks.length, 6);
     assert.ok(checks.every(c => !c.p_login && c.p_name === 'tester' && c.p_session.length === 64));
-    assert.deepEqual(writes, [{ table: 'students', fields: { failed_login_attempts: 0 } }]);
+    assert.deepEqual(writes, [{ table: 'students', fields: { failed_login_attempts: 0 }, filters: [['student_number',id]] }]);
 });
 
 test('approval and preparation use separate conditional updates', async () => {
@@ -62,8 +63,46 @@ test('approval and preparation use separate conditional updates', async () => {
         const response = await send('advance', { id, stage, day });
         assert.equal(response.status, stage === 2 ? 400 : 200);
     }
+    const filters = [['id', id], ['pickup_date', day]];
     assert.deepEqual(writes, [
-        { table: 'appointments', fields: { status: 'Processing' }, expected: ['Pending'] },
-        { table: 'appointments', fields: { status: 'Ready for Pickup' }, expected: ['Processing','approved'] }
+        { filters, table: 'appointments', fields: { status: 'Processing' }, expected: ['Pending'] },
+        { filters, table: 'appointments', fields: { status: 'Ready for Pickup' }, expected: ['Processing','approved'] }
     ]);
+});
+
+test('pickup requires an admin and the same ready request and schedule', async () => {
+    const { send, writes } = fixture();
+    const pickup = { id: crypto.randomUUID(), day: '2026-09-01', time: '10:00 AM' };
+    assert.equal((await send('collect', pickup, 'student.token')).status, 401);
+    assert.equal((await send('collect', { ...pickup, time: null })).status, 400);
+    assert.equal((await send('collect', pickup)).status, 200);
+    assert.deepEqual(writes, [{ table: 'appointments', fields: { status: 'Completed' }, filters: [
+        ['id', pickup.id], ['pickup_date', pickup.day], ['pickup_time', pickup.time], ['status', 'Ready for Pickup']
+    ]}]);
+});
+
+test('transaction history requires a valid admin session before any history query', async () => {
+    const { send } = fixture();
+    for (const token of ['', 'student.jwt.token']) {
+        assert.equal((await send('history', {}, token)).status, 401);
+    }
+    const expired = portalHandler({
+        from(table) {
+            assert.equal(table, 'portal_admins');
+            return { select() { return this; }, eq() { return this; }, gt() { return this; }, maybeSingle: () => ({ data: null }) };
+        }
+    }, {});
+    const result = await expired(new Request('https://local.test/', {
+        method: 'POST', headers: { authorization: 'Bearer ' + 'a'.repeat(72) },
+        body: JSON.stringify({ action: 'history' })
+    }));
+    assert.equal(result.status, 401);
+});
+
+test('an earlier handoff uses Philippine time and rejects invalid dates', async () => {
+    const { send, writes } = fixture();
+    const fields = { id: crypto.randomUUID(), day: '2026-09-01', time: '10:00 AM' };
+    assert.equal((await send('collect', { ...fields, pickedUpAt: '2026-02-31T10:15' })).status, 400);
+    assert.equal((await send('collect', { ...fields, pickedUpAt: '2026-09-01T10:15' })).status, 200);
+    assert.equal(writes[0].fields.closed_at, '2026-09-01T10:15:00+08:00');
 });
