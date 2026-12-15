@@ -20,19 +20,22 @@ A Web Systems and Technologies group finals project for Rizal Technological Univ
 - **Capacity** is 10 bookings per day across all students and time windows. Every record except a cancelled one counts, including completed pickups. The calendar shows campus totals and the signed-in student's own requests. PostgreSQL checks capacity when a request is saved.
 - **Calendar range** covers the current month and the next 47 months. Recent pickup history can extend it back by up to three months. Availability updates when the portal fetches data.
 - **Ready for Pickup** appears when an admin confirms preparation. A pickup date alone never advances a request. After handoff, staff select **Mark as picked up** and confirm. The request becomes **Completed** and stays in My Requests.
-- **Notifications** cover approvals, schedule changes, cancellations, full dates, pickup reminders and payment instructions. Each browser keeps up to 100 entries per account, including read status. The portal clears entries at 30 days. History does not sync across devices.
+- **Notifications** cover approvals, rejections, schedule changes, cancellations, full dates, pickup reminders and payment instructions. Each browser keeps up to 100 entries per account, including read status. The portal clears entries at 30 days. History does not sync across devices.
 
 ## Admin dashboard
 
 Choose Admin on the [login page](frontend/index.html) and use a provisioned staff account. Students go to [student.html](frontend/student.html) and staff go to [admin.html](frontend/admin.html). Server checks protect account information and actions.
 
-- Open **Requests** or select a working day. Accept a pending request to start processing, then confirm preparation to mark it ready. Older approved rows start in Processing. The Requests page lists open items oldest first, including past dates beyond the calendar window. Nothing closes automatically.
-- Choose **Suspend processing** to review new dates before moving pickups. Reopening a date keeps those new schedules. Use Refresh to see other users' changes.
+- Open **Requests** or select a working day. Search by name, student number, document or request reference. Accept a pending request to start processing, then confirm preparation to mark it ready. Older approved rows start in Processing. The Requests page lists open items oldest first, including past dates beyond the calendar window. Nothing closes automatically.
+- **Reject** a pending request with a reason. The student sees it in My Requests, notifications and history. The slot opens again and the student can reapply. The database stores a rejection as a cancellation with a rejection reason.
+- Choose **Suspend processing** to review new dates before moving pickups. The reason is public on the calendar. Leave out personal details. Affected students see why their pickup moved, even after processing resumes. Reopening a date keeps the new schedules.
+- **Activity Log** shows staff actions since logging began, including the admin username, affected request, day or account, and Philippine time. It excludes credentials.
+- Both dashboards check for changes every 20 seconds while visible. Automatic checks pause during input and confirmation dialogs. Admins can also use Refresh.
 - **Account settings** supports adding and editing students, unlocking accounts, resetting passwords and deleting accounts without request history. Every change requires the admin password. A reset also ends the student's session. The alumni flag changes the record only.
 
 ## Transaction history
 
-Both dashboards have a **Transaction History** page. Students see their own completed and cancelled requests. Staff can search across students by name or student number. Both views support document and reference searches, status filters and additional results in groups of 20.
+Both dashboards have a **Transaction History** page. Students see their own completed, rejected and cancelled requests. Staff can search across students by name or student number. Both views support document and reference searches, status filters and additional results in groups of 20.
 
 The scheduled slot stays separate from the actual pickup or cancellation time. When confirming pickup, leave the time blank to record the current time or enter the actual earlier handoff in Philippine time. The database rejects times before the request or in the future. Older transactions with no recorded timestamp show “Time not recorded.” The calendar window and notification expiry do not delete this history.
 

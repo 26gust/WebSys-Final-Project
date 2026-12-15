@@ -30,17 +30,17 @@ async function allRows(query) {
     }
 }
 
-async function closures(db) {
-    const rows = await allRows(db.from('suspended_days').select('pickup_date').order('pickup_date'));
-    return rows.map(row => row.pickup_date);
+async function closures(db, details = false) {
+    const rows = await allRows(db.from('suspended_days').select('pickup_date,reason').order('pickup_date'));
+    return details ? rows : rows.map(row => row.pickup_date);
 }
 
 async function dashboard(db, username, today) {
     const [students, appointments, closed, collected] = await Promise.all([
         allRows(db.from('students').select('student_number,full_name,email,is_alumni,failed_login_attempts').order('student_number')),
-        allRows(db.from('appointments').select('id,student_number,document_type,purpose,pickup_time,pickup_date,status')
+        allRows(db.from('appointments').select('id,student_number,document_type,purpose,pickup_time,pickup_date,status,created_at,moved_from,move_reason')
             .in('status', ['Pending','approved','Processing','Ready for Pickup']).order('id')),
-        closures(db),
+        closures(db, true),
         // Early collections still count toward the database's daily limit.
         allRows(db.from('appointments').select('pickup_date').eq('status','Completed')
             .gte('pickup_date', today).order('id'))
@@ -50,14 +50,16 @@ async function dashboard(db, username, today) {
         completedCounts[pickup_date] = (completedCounts[pickup_date] || 0) + 1;
     }
     return json({
-        username, closed, completedCounts,
+        username, completedCounts, closed: closed.map(row => row.pickup_date),
+        reasons: Object.fromEntries(closed.map(row => [row.pickup_date, row.reason])),
         users: students.map(s => ({
             id: s.student_number, name: s.full_name, email: s.email, alumni: !!s.is_alumni,
             locked: s.failed_login_attempts >= 3
         })),
         requests: appointments.map(a => ({
-            id: a.id, user: a.student_number, doc: a.document_type, purpose: a.purpose,
+            id: a.id, createdAt: a.created_at, user: a.student_number, doc: a.document_type, purpose: a.purpose,
             time: a.pickup_time, date: a.pickup_date,
+            movedFrom: a.moved_from, moveReason: a.move_reason,
             stage: a.status === 'Pending' ? 0 : a.status === 'Ready for Pickup' ? 2 : 1
         }))
     });
@@ -118,8 +120,9 @@ async function book(db, rules, body, authorization) {
     }).select().single()), 201);
 }
 
-async function route(db, rules, body, authorization) {
+async function route(db, rules, body, authorization, adminClient) {
     const { action, username, password, id, stage, day, moves } = body;
+    if (action === 'closureDetails') return json(await closures(db, true));
     if (action === 'closures') return json(await closures(db));
     if (action === 'book') return book(db, rules, body, authorization);
     if (action === 'login') {
@@ -138,11 +141,24 @@ async function route(db, rules, body, authorization) {
         .eq('session_hash', session).gt('expires_at', new Date().toISOString()).maybeSingle());
     if (!admin) return fail('Admin session expired.', 401);
 
+    // Never share audit headers between simultaneous requests.
+    if (['add','edit','unlock','reset','delete','reject','advance','collect','suspend','resume'].includes(action)) {
+        db = adminClient({ 'x-portal-session': session, 'x-portal-action': action });
+    }
+    // The previous dashboard has no reason field. Remove this fallback once it is retired.
+    const reason = action === 'suspend' && !Object.hasOwn(body, 'reason')
+        ? 'MISO suspended processing for this date.'
+        : typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (['reject','suspend'].includes(action) && (!reason || reason.length > 240)) {
+        return fail('Enter a reason of 1 to 240 characters.');
+    }
     if (action === 'logout') {
         await read(db.from('portal_admins').update({ session_hash: null, expires_at: null }).eq('session_hash', session));
+    } else if (action === 'activity') {
+        return json(await allRows(db.rpc('read_admin_activity', { p_session: session }).order('id', { ascending: false })));
     } else if (action === 'history') {
         // The database independently verifies this session hash and its expiry.
-        return json(await allRows(db.rpc('admin_transaction_history', { p_session: session }).order('id')));
+        return json(await allRows(db.rpc('admin_request_history', { p_session: session }).order('id')));
     } else if (action === 'state') {
         return dashboard(db, admin.username, rules.manilaDate());
     } else if (['add','edit','unlock','reset','delete'].includes(action)) {
@@ -161,6 +177,11 @@ async function route(db, rules, body, authorization) {
         await read(db.from('appointments').update(changes)
             .eq('id', id).eq('pickup_date', day).eq('pickup_time', body.time)
             .eq('status', 'Ready for Pickup').select('id').single());
+    } else if (action === 'reject') {
+        if (!uuid(id) || !rules.isOpenDay(day) || !rules.TIME_SLOTS.includes(body.time)) return fail('Invalid request.');
+        await read(db.from('appointments').update({ status: 'Cancelled', rejection_reason: reason })
+            .eq('id', id).eq('pickup_date', day).eq('pickup_time', body.time)
+            .eq('status', 'Pending').select('id').single());
     } else if (action === 'advance') {
         if (!uuid(id) || ![0,1].includes(stage) || !rules.isOpenDay(day)) return fail('Invalid request.');
         await read(db.from('appointments').update({ status: stage ? 'Ready for Pickup' : 'Processing' })
@@ -174,21 +195,22 @@ async function route(db, rules, body, authorization) {
         } else {
             if (!Array.isArray(moves) || moves.length > 10 || !moves.every(m => uuid(m?.id) &&
                 rules.isOpenDay(m.destination) && m.destination > day && m.destination <= last)) return fail('Invalid pickup moves.');
-            await read(db.rpc('suspend_pickup_day', { p_day: day, p_moves: moves }));
+            await read(db.rpc('suspend_pickup_day', { p_day: day, p_moves: moves, p_reason: reason }));
         }
     } else return fail('Unknown action.');
     return json();
 }
 
-export function portalHandler(db, rules) {
+export function portalHandler(db, rules, adminClient = () => db) {
     return async request => {
         if (request.method === 'OPTIONS') return new Response(null, { headers });
         if (request.method !== 'POST') return fail('POST required.', 405);
         const body = await request.json().catch(() => null);
         if (typeof body?.action !== 'string') return fail('Invalid request.');
         try {
-            return await route(db, rules, body, request.headers.get('Authorization'));
+            return await route(db, rules, body, request.headers.get('Authorization'), adminClient);
         } catch (error) {
+            if (error.message === 'ADMIN_SESSION_EXPIRED') return fail('Admin session expired.', 401);
             if (error.message === 'DUPLICATE_REQUEST') {
                 return json({ code: 'DUPLICATE_REQUEST', message: 'This document and purpose already have an open request. Check My Requests or reschedule it in Appointments.' }, 409);
             }

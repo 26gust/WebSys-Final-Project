@@ -1336,7 +1336,9 @@ body {
    RESPONSIVE
    ========================================================= */
 
-.status-cancelled {
+.request-detail-box p, .pickup-card p, .history-row p, #dayHint p, dialog p { overflow-wrap: anywhere; }
+
+.status-rejected, .status-cancelled {
     background: #fee2e2;
     color: #991b1b;
 }

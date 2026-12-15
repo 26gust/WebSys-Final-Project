@@ -7,7 +7,7 @@ let furthestStep = 1;
 const HISTORY_MONTHS = 3;
 let calendarMonth = manilaDate().slice(0, 7);
 let requestedDate = '';
-let suspendedDays = new Set();
+let suspendedDays = new Map();
 let countsLoaded = false;
 const byId = id => document.getElementById(id);
 const mobileLayout = matchMedia('(max-width: 800px)');
@@ -160,6 +160,8 @@ function initEventListeners() {
         setPickupDateBounds();
         if (currentUser) loadAppointments();
     }, 30000);
+
+    setInterval(() => loadAppointments({ background: true }), 20000);
 
     // Re-check session when switching back to this Chrome window/tab
     document.addEventListener('visibilitychange', () => {
@@ -497,8 +499,15 @@ function setScheduleLoading(loading) {
 }
 
 let loadSequence = 0;
-async function loadAppointments({ showLoading = false, savedMessage = '' } = {}) {
+let loadingCount = 0;
+function pausePolling() {
+    return document.hidden || byId('bookingScreen').inert ||
+        document.querySelector('dialog[open]') || document.activeElement.matches('input,textarea,select');
+}
+async function loadAppointments({ showLoading = false, savedMessage = '', background = false } = {}) {
+    if (background && (loadingCount || pausePolling())) return;
     if (!currentUser || (!showLoading && byId('bookingScreen').classList.contains('loading-schedule'))) return;
+    loadingCount++;
     const sequence = ++loadSequence;
     // Keep existing content visible on background refreshes (e.g. tab focus).
     if (showLoading) setScheduleLoading(true);
@@ -508,7 +517,7 @@ async function loadAppointments({ showLoading = false, savedMessage = '' } = {})
         const [response, counts, closed] = await Promise.all([
             fetch(`${API_URL}/appointments/${encodeURIComponent(student)}`, options),
             fetch(`${API_URL}/appointments/availability`, options).catch(() => null),
-            portal('closures').catch(() => null)
+            portal('closureDetails').catch(() => null)
         ]);
         if (sequence !== loadSequence || !currentUser) return;
         if ([401, 403].includes(response.status)) {
@@ -519,9 +528,14 @@ async function loadAppointments({ showLoading = false, savedMessage = '' } = {})
         const capacity = counts?.ok ? await counts.json().catch(() => null) : null;
         if (sequence !== loadSequence || !currentUser) return;
         if (!response.ok || !Array.isArray(data)) throw new Error('Invalid appointments response');
-        appointments = data.map(normalizeAppointment);
+        const next = data.map(normalizeAppointment);
+        const days = new Map((closed || []).map(row => [row.pickup_date, row.reason]));
+        if (background && (pausePolling() || !capacity || !closed)) return;
+        if (background && countsLoaded && JSON.stringify([next, capacity, [...days]]) ===
+            JSON.stringify([appointments, availability, [...suspendedDays]])) return;
+        appointments = next;
         availability = capacity || {};
-        suspendedDays = new Set(closed || []);
+        suspendedDays = days;
         countsLoaded = Boolean(capacity && closed);
         renderSchedule();
         if (!countsLoaded) {
@@ -530,7 +544,7 @@ async function loadAppointments({ showLoading = false, savedMessage = '' } = {})
             notify(savedMessage);
         }
     } catch (error) {
-        if (!currentUser || sequence !== loadSequence) return;
+        if (background || !currentUser || sequence !== loadSequence) return;
         availability = {};
         countsLoaded = false;
         if (savedMessage) {
@@ -544,7 +558,8 @@ async function loadAppointments({ showLoading = false, savedMessage = '' } = {})
         }
         console.error('Failed to load appointments:', error);
     } finally {
-        if (sequence === loadSequence) setScheduleLoading(false);
+        loadingCount--;
+        if (sequence === loadSequence && !background) setScheduleLoading(false);
     }
 }
 
@@ -558,7 +573,7 @@ function renderDashboardStats() {
     notice.hidden = !overdue;
     notice.textContent = `${overdue} overdue pickup${overdue === 1 ? '' : 's'} · Review or reschedule →`;
     const next = appointments.filter(a => a.pickupDate >= manilaDate() && !missedPickup(a) &&
-        !['Completed', 'Cancelled'].includes(getAppointmentStatus(a)))
+        !['Completed', 'Cancelled', 'Rejected'].includes(getAppointmentStatus(a)))
         .sort((a, b) => a.pickupDate.localeCompare(b.pickupDate) || TIME_SLOTS.indexOf(a.pickup_time) - TIME_SLOTS.indexOf(b.pickup_time))[0];
     byId('nextPickup').classList.toggle('upcoming', Boolean(next));
     byId('nextPickup').textContent = next
@@ -603,6 +618,7 @@ function renderRequestsTable() {
         return;
     }
 
+    const expanded = new Set(Array.from(tbody.querySelectorAll('.request-row.expanded'), row => row.dataset.id));
     tbody.innerHTML = filtered.map((apt, idx) => {
         const reqId = formatRequestId(apt);
         const docLabel = apt.documentType;
@@ -611,10 +627,10 @@ function renderRequestsTable() {
         const dateLabel = formatShortDate(apt.createdAt || apt.pickupDate);
         const pickupLabel = formatShortDate(apt.pickupDate);
         const detailRowId = `req-detail-${idx}`;
-        const canCancel = status !== 'Cancelled' && status !== 'Completed';
+        const canCancel = !['Cancelled','Completed','Rejected'].includes(status);
 
         return `
-            <tr class="request-row" data-detail-id="${detailRowId}">
+            <tr class="request-row" data-id="${escapeHtml(apt.id)}" data-detail-id="${detailRowId}">
                 <td>
                     <div class="req-doc-name">${escapeHtml(docLabel)}</div>
                     <div class="req-id">${escapeHtml(reqId)}</div>
@@ -631,7 +647,9 @@ function renderRequestsTable() {
             <tr id="${detailRowId}" class="request-detail-row">
                 <td colspan="4">
                     <div class="request-detail-box">
-                        ${status === 'Cancelled' ? '' : `<div class="tracker">
+                        ${moveNotice(apt)}
+                        ${apt.rejection_reason ? `<p><strong>Reason for rejection</strong> · ${escapeHtml(apt.rejection_reason)}</p>` : ''}
+                        ${['Cancelled', 'Rejected'].includes(status) ? '' : `<div class="tracker">
                             <span>${status === 'Pending' ? 'Pending review' : 'Approved'}</span><span class="${status === 'Pending' ? 'pending' : ''}">Processing</span>
                             <span class="${['Pending','Processing'].includes(status) ? 'pending' : ''}">${status === 'Completed' ? 'Picked up' : 'Ready for pickup'}</span>
                         </div>`}
@@ -661,6 +679,7 @@ function renderRequestsTable() {
                 row.querySelector('button').setAttribute('aria-expanded', row.classList.toggle('expanded'));
             }
         });
+        if (expanded.has(row.dataset.id)) row.click();
     });
 
     tbody.querySelectorAll('.btn-cancel-request').forEach(bindCancellation);
@@ -718,7 +737,7 @@ function populatePickupFields() {
 function renderAppointmentsView() {
     const selectEl = document.getElementById('appointmentRequestSelect');
     const listEl = document.getElementById('appointmentsList');
-    const active = appointments.filter(a => !['Cancelled', 'Completed'].includes(getAppointmentStatus(a)));
+    const active = appointments.filter(a => !['Cancelled', 'Completed', 'Rejected'].includes(getAppointmentStatus(a)));
 
     active.sort((a,b) => Number(missedPickup(b)) - Number(missedPickup(a)) || a.pickupDate.localeCompare(b.pickupDate));
     const selected = selectEl.value;
@@ -741,6 +760,7 @@ function renderAppointmentsView() {
                 ${missedPickup(apt) ? '<span class="status-badge status-overdue">Overdue</span>' : ''}</div>
             <div class="pickup-card-meta">${escapeHtml(formatShortDate(apt.pickupDate))} &bull; ${escapeHtml(timeRange(apt.pickup_time))}</div>
             <div class="pickup-card-location">Management Information System Office · ${escapeHtml(getAppointmentStatus(apt))}</div>
+            ${moveNotice(apt)}
             <div class="pickup-card-actions">
                 <button type="button" class="btn-outline btn-sm btn-reschedule" data-id="${escapeHtml(apt.id)}">Reschedule</button>
                 <button type="button" class="btn-danger-outline btn-sm btn-cancel-pickup" data-id="${escapeHtml(apt.id)}">Cancel request</button>
@@ -840,7 +860,13 @@ function formatRequestId(apt) {
     return `REQ-${year}-${apt.id.slice(-4).toUpperCase()}`;
 }
 
+function moveNotice(apt) {
+    if (!apt.moved_from || !apt.move_reason) return '';
+    return `<p>Moved from ${escapeHtml(formatShortDate(apt.moved_from))} due to suspension · ${escapeHtml(apt.move_reason)}</p>`;
+}
+
 function getAppointmentStatus(apt) {
+    if (apt.rejection_reason) return 'Rejected';
     if (apt.status) {
         const s = apt.status.toLowerCase();
         if (s.includes('cancel')) return 'Cancelled';
@@ -918,15 +944,15 @@ function calendarDayStatus(iso, today, firstPickup) {
     else if (open && !eligible) badges.push({ label: 'New requests need one working day.' });
     else if (eligible && left <= 2) badges.push({ label: 'Almost full', tone: 'nearly-full' });
 
-    return { badges, holiday, open, eligible, count, left };
+    return { badges, holiday, reason: suspendedDays.get(iso), open, eligible, count, left };
 }
 
-function dayStatusMarkup({ badges, holiday }) {
+function dayStatusMarkup({ badges, holiday, reason }) {
     if (!badges.length) return '';
     const tags = badges.map(({ label, tone = '' }) =>
         `<span class="day-reason ${tone}">${escapeHtml(label)}</span>`
     ).join('');
-    return `<div class="day-reasons">${tags}</div>${holiday ? `<p>${escapeHtml(holiday)}</p>` : ''}`;
+    return `<div class="day-reasons">${tags}</div>${reason ? `<p>${escapeHtml(reason)}</p>` : ''}${holiday ? `<p>${escapeHtml(holiday)}</p>` : ''}`;
 }
 
 function showDayHint(cell, { status, details }) {
@@ -1022,7 +1048,7 @@ function renderHomeCalendar() {
         const dateStr = apt.pickupDate;
         if (!dateStr.startsWith(calendarMonth)) return;
         const status = getAppointmentStatus(apt);
-        if (!historical && status === 'Cancelled') return;
+        if (status === 'Rejected' || (!historical && status === 'Cancelled')) return;
         (pickupsByDate[dateStr] ||= []).push({
             label: apt.documentType,
             time: timeRange(apt.pickup_time),
@@ -1199,7 +1225,12 @@ function renderNotifications() {
         const overdue = missedPickup(apt);
         const reminder = pickupDate === tomorrowISO && ['Processing','Ready for Pickup'].includes(status);
         if (pickupDate <= cutoff && !moved && (!old || old.status === status)) continue;
-        snapshot[id] = { status, schedule, reminder, overdue };
+        const suspension = apt.moved_from && apt.move_reason ? apt.moved_from + ' · ' + apt.move_reason : '';
+        snapshot[id] = { status, schedule, reminder, overdue, suspension };
+        if (status === 'Rejected') {
+            if (old?.status !== status) add('Request rejected', detail + ' · ' + apt.rejection_reason);
+            continue;
+        }
         if (status === 'Cancelled' || status === 'Completed') {
             if (old?.status !== status) add('Request ' + status.toLowerCase(), detail);
             continue;
@@ -1210,7 +1241,8 @@ function renderNotifications() {
         }
         if (!old && status === 'Pending') add('Request submitted for review', detail);
         if (status !== 'Pending' && (!old || old.status === 'Pending')) add('Request approved', detail);
-        if (moved) add('Pickup rescheduled', detail);
+        if (suspension && old?.suspension !== suspension) add('Pickup moved after suspension', detail + ' · ' + apt.move_reason);
+        else if (moved) add('Pickup rescheduled', detail);
         if (reminder && (!old?.reminder || moved)) add('Pickup tomorrow', detail);
         if (ready) add('Ready for pickup', detail);
         if (overdue && (!old?.overdue || moved)) add('Pickup window passed', detail + ' · Reschedule in Appointments.');

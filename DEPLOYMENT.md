@@ -2,7 +2,7 @@
 
 The student portal runs on [Vercel](https://websysg6.vercel.app/). Its [Express API on Render](https://websys-final-project.onrender.com/api/health) connects to Supabase PostgreSQL. Use Node.js 22, npm and Python 3 for the local commands below.
 
-**For the existing group deployment, skip database initialization.** The project already has migrations 001 through 005 and the portal function. **The preview uses the same accounts, suspensions and bookings as production.** Use a separate Supabase project and synthetic accounts for testing.
+**For the existing group deployment, skip database initialization.** Check the applied migrations before upgrading and run only missing ones in order. **The preview uses the same accounts, suspensions and bookings as production.** Use a separate Supabase project and synthetic accounts for testing.
 
 ## 1. Configure the API
 
@@ -53,6 +53,8 @@ Before deploying the history feature, run [migration_003.sql](database/migration
 
 Apply [migration_005.sql](database/migration_005.sql) after updating both booking services. Existing duplicate groups stay intact. The database serializes new submissions per student and checks daily capacity across students. Use UTC for the database time zone to match the existing creation timestamps.
 
+Apply [migration_006.sql](database/migration_006.sql) and then [migration_007.sql](database/migration_007.sql) before updating the portal function. Migration 006 adds rejection and suspension reasons, the last suspension move and the admin activity log. Migration 007 keeps the earlier dashboard's suspension call working during the preview rollout. Logging begins with the upgraded function and covers actions through the admin dashboard. Earlier events are not reconstructed. Older forms that omit the suspension reason receive a generic MISO notice.
+
 Deploy the Supabase Edge Function named `portal` with [backend/portal.mjs](backend/portal.mjs) as its index.js, plus [portal-handler.mjs](backend/portal-handler.mjs) and [config/rules.js](backend/config/rules.js) at the same relative paths. The function authenticates its own admin sessions and delegates student verification to Render. Set gateway JWT verification off for this function only. Use the hosted function's built-in Supabase URL and service role key. Never copy the key into the frontend.
 
 For a separate test deployment, update the Render address in the function's booking check and both service URLs in [js/portal.js](js/portal.js) to target the same test project. **Local admin actions use the hosted portal function unless you change its URL.** Preview bookings use the function while Render tracks main. Local bookings and the production domain use Express.
@@ -91,7 +93,8 @@ Redeploy Render, Vercel and the portal function after changing [scheduling rules
 - Reserve a second test account for the three-attempt lockout demonstration. Keep the presenter account available.
 - Check the health endpoint, sign in, and confirm that weekends, holidays and a full date cannot be booked.
 - Choose an available date at least one working day ahead. Submit a request, reload, then search for the reference in My Requests.
-- In a second browser, sign in as Admin, select the date, accept the request and confirm preparation. Refresh the student dashboard to verify each status. Test suspensions and account changes on isolated data only.
+- In a second browser, sign in as Admin, select the date, accept the request and confirm preparation. Leave the student dashboard open and verify each status after 20 seconds. Test suspensions and account changes on isolated data only.
+- Reject a pending test request and check both histories, the released slot and student notification. Suspend another test date, verify the public reason and new pickup, then check Activity Log for the staff actions.
 - Reschedule, switch between requests to check their pickup times, then cancel one. Verify that the slot is released and the notification history updates.
 - On isolated test records, confirm pickup and cancel another request. Verify both history pages show the correct outcomes in Philippine time and a different student cannot see them.
 - In an isolated database, retry the same document and purpose on a second date. Confirm only one request exists. With nine bookings on a working day, submit two different requests simultaneously and verify exactly one succeeds. Check that rescheduling away from a full day releases capacity.
