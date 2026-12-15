@@ -16,7 +16,7 @@ for (const page of ['index.html', 'student.html', 'admin.html']) {
 rmSync('dist/assets', { recursive: true, force: true });
 for (const file of [
     'css/style.css', 'css/admin.css',
-    'js/portal.js', 'js/login.js', 'js/app.js', 'js/admin.js',
+    'js/portal.js', 'js/history.js', 'js/login.js', 'js/app.js', 'js/admin.js',
     'backend/config/rules.js',
     ...images
 ]) {

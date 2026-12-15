@@ -80,3 +80,29 @@ test('pickup requires an admin and the same ready request and schedule', async (
         ['id', pickup.id], ['pickup_date', pickup.day], ['pickup_time', pickup.time], ['status', 'Ready for Pickup']
     ]}]);
 });
+
+test('transaction history requires a valid admin session before any history query', async () => {
+    const { send } = fixture();
+    for (const token of ['', 'student.jwt.token']) {
+        assert.equal((await send('history', {}, token)).status, 401);
+    }
+    const expired = portalHandler({
+        from(table) {
+            assert.equal(table, 'portal_admins');
+            return { select() { return this; }, eq() { return this; }, gt() { return this; }, maybeSingle: () => ({ data: null }) };
+        }
+    }, {});
+    const result = await expired(new Request('https://local.test/', {
+        method: 'POST', headers: { authorization: 'Bearer ' + 'a'.repeat(72) },
+        body: JSON.stringify({ action: 'history' })
+    }));
+    assert.equal(result.status, 401);
+});
+
+test('an earlier handoff uses Philippine time and rejects invalid dates', async () => {
+    const { send, writes } = fixture();
+    const fields = { id: crypto.randomUUID(), day: '2026-09-01', time: '10:00 AM' };
+    assert.equal((await send('collect', { ...fields, pickedUpAt: '2026-02-31T10:15' })).status, 400);
+    assert.equal((await send('collect', { ...fields, pickedUpAt: '2026-09-01T10:15' })).status, 200);
+    assert.equal(writes[0].fields.closed_at, '2026-09-01T10:15:00+08:00');
+});

@@ -87,6 +87,7 @@ function confirmEdit(title,content,submit,apply,danger=false) {
 
 const icons = {
     Calendar:'M3 5H21V21H3ZM7 3V7M17 3V7M3 10H21M9 15L11 17L15 13',
+    'Transaction History':'M3 5V10H8M3 10A9 9 0 1 1 5 18M12 7V12L16 14',
     Requests:'M4 4H20V21H4ZM8 9H9M12 9H16M8 14H9M12 14H16',
     'Account settings':'M16 8A4 4 0 1 1 8 8A4 4 0 1 1 16 8M4 21V19Q4 14 12 14T20 19V21',
     Locked:'M7 11V7A5 5 0 0 1 17 7V11M5 11H19V21H5ZM12 15V17',
@@ -96,7 +97,7 @@ const icons = {
     Delete:'M3 6H21M9 6V3H15V6M6 6L7 21H17L18 6M10 10V17M14 10V17'
 };
 const icon = name => `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[name]}"/></svg>`;
-$('adminNav').innerHTML = ['Calendar','Requests','Account settings'].map(name =>
+$('adminNav').innerHTML = ['Calendar','Requests','Transaction History','Account settings'].map(name =>
     `<button class="nav-item" title="${name}" aria-label="${name}">${icon(name)}<span>${name}</span></button>`).join('');
 function navigate(name,date='') {
     shell.classList.remove('drawer-open');
@@ -140,7 +141,22 @@ function render() {
     $('work').classList.toggle('active',page!=='Calendar');
     if(page==='Calendar') calendar();
     else if(page==='Requests') requests();
+    else if(page==='Transaction History') showAdminHistory();
     else accounts();
+}
+
+async function showAdminHistory() {
+    const panel = document.createElement('div');
+    panel.textContent = 'Loading transaction history…';
+    $('work').replaceChildren(panel);
+    try {
+        const rows = await adminCall('history');
+        if (!panel.isConnected) return;
+        const names = new Map(data.users.map(user => [user.id,user.name]));
+        renderHistory(panel, rows, names);
+    } catch {
+        panel.textContent = 'Could not load history. Select Refresh to retry.';
+    }
 }
 
 function calendar() {
@@ -227,10 +243,10 @@ function requests() {
         button.onclick=()=>confirmEdit(headings[row.stage],
             `<p>${escapeText(owner(row).name)} · ${escapeText(row.user)}<br>
             ${escapeText(row.doc)} · ${escapeText(row.purpose)}<br>${pretty(row.date)} · ${escapeText(row.time)}</p>
-            ${collecting?'<p>Confirm only after handing over the document. This closes the request and keeps it in the student’s history.</p>':''}`,
-            collecting?'Confirm pickup':row.stage?'Confirm':'Accept', async ()=>{
+            ${collecting?'<p>Confirm only after handing over the document. This closes the request and keeps it in the student’s history.</p><label>Actual pickup time (Philippines)<input type="datetime-local" name="pickedUpAt"></label><small>Leave blank for now, or enter an earlier handoff.</small>':''}`,
+            collecting?'Confirm pickup':row.stage?'Confirm':'Accept', async form=>{
                 if (collecting) {
-                    await adminCall('collect', { id: row.id, day: row.date, time: row.time });
+                    await adminCall('collect', { id: row.id, day: row.date, time: row.time, pickedUpAt: form.get('pickedUpAt') || undefined });
                     return 'Pickup confirmed. Request completed.';
                 }
                 await adminCall('advance', { id: row.id, stage: row.stage, day: row.date });

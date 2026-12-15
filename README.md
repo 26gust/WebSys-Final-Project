@@ -28,6 +28,12 @@ Choose Admin on the [login page](frontend/index.html) and use a provisioned staf
 - Choose **Suspend processing** to review new dates before moving pickups. Reopening a date keeps those new schedules. Use Refresh to see other users' changes.
 - **Account settings** supports adding and editing students, unlocking accounts, resetting passwords and deleting accounts without request history. Every change requires the admin password. A reset also ends the student's session. The alumni flag changes the record only.
 
+## Transaction history
+
+Both dashboards have a **Transaction History** page. Students see their own completed and cancelled requests. Staff can search across students by name or student number. Both views support document and reference searches, status filters and additional results in groups of 20.
+
+The scheduled slot stays separate from the actual pickup or cancellation time. When confirming pickup, leave the time blank to record the current time or enter the actual earlier handoff in Philippine time. The database rejects times before the request or in the future. Older transactions with no recorded timestamp show “Time not recorded.” The calendar window and notification expiry do not delete this history.
+
 ## Scope boundaries
 
 The portal uses its own accounts. Self-registration, email login and delivery, RTU portal integration, current-enrollment verification, online payment and digital document delivery are outside this demo. The database retains alumni information and login returns `isAlumni`.

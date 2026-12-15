@@ -284,6 +284,9 @@ function switchView(viewId, breadcrumbText) {
     if (viewId === 'requestView') {
         closeCalendarPopover();
         showDocumentCatalog();
+    } else if (viewId === 'historyView') {
+        renderHistory(byId('historyView'), appointments);
+        loadAppointments();
     } else if (viewId === 'homeView') {
         renderHomeCalendar();
     }
@@ -459,6 +462,7 @@ function renderSchedule() {
     renderRequestsTable();
     renderAppointmentsView();
     renderNotifications();
+    if (byId('historyView').classList.contains('active')) renderHistory(byId('historyView'), appointments);
 }
 
 async function refreshAfterSave(row, message) {
