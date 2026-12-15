@@ -46,3 +46,9 @@
 .admin dialog { max-height:90dvh; overflow:auto; }
 .admin form[inert] { opacity:.75; }
 .admin .tools button[title="Unlock"] { color:#92400e; }
+.admin .request-entry[hidden] { display:none; }
+.admin dialog textarea {
+    display:block; margin-top:6px; padding:10px; width:100%; font:inherit;
+    border:1px solid var(--border); border-radius:8px; resize:vertical;
+}
+#noMatches { margin-top:18px; }

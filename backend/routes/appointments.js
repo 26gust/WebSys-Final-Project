@@ -5,6 +5,9 @@ const { PROCESSING_DAYS, TIME_SLOTS, manilaDate, requestDate, dateError } = requ
 const router = express.Router();
 
 const sendError = (res, error, fallback) => {
+    if (error?.message === 'DUPLICATE_REQUEST') {
+        return res.status(409).json({ code: 'DUPLICATE_REQUEST', message: 'This document and purpose already have an open request. Check My Requests or reschedule it in Appointments.' });
+    }
     if (String(error?.message).includes('DAY_SUSPENDED')) return res.status(409).json({ message: 'Processing is suspended for this day.' });
     if (String(error?.message).includes('DAY_FULL')) {
         return res.status(409).json({ message: 'That date is fully booked. Please choose another.' });
@@ -85,6 +88,12 @@ router.patch('/:id', authenticateToken, async (req, res) => {
         return res.status(409).json({ message: 'This request can no longer be changed' });
     }
 
+    const { expectedDate, expectedTime } = req.body;
+    if ((expectedDate !== undefined && current.pickup_date !== expectedDate) ||
+        (expectedTime !== undefined && current.pickup_time !== expectedTime)) {
+        return res.status(409).json({ message: 'The pickup schedule changed. Review it and try again.' });
+    }
+
     let changes;
     if (status === 'Cancelled') {
         changes = { status };
@@ -102,6 +111,8 @@ router.patch('/:id', authenticateToken, async (req, res) => {
         .eq('id', current.id)
         .eq('student_number', req.user.studentNumber)
         .eq('status', current.status)
+        .eq('pickup_date', current.pickup_date)
+        .eq('pickup_time', current.pickup_time)
         .select()
         .maybeSingle();
     if (error) return sendError(res, error, 'Failed to update appointment');

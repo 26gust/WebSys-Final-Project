@@ -106,3 +106,19 @@ test('an earlier handoff uses Philippine time and rejects invalid dates', async 
     assert.equal((await send('collect', { ...fields, pickedUpAt: '2026-09-01T10:15' })).status, 200);
     assert.equal(writes[0].fields.closed_at, '2026-09-01T10:15:00+08:00');
 });
+
+test('staff must explain rejections and suspensions, and only pending requests can be rejected', async () => {
+    const { send, writes } = fixture();
+    const slot = { id: crypto.randomUUID(), day: '2027-01-05', time: '10:00 AM' };
+    for (const action of ['reject','suspend']) {
+        for (const reason of ['   ', 'a'.repeat(241)]) {
+            assert.equal((await send(action, { ...slot, reason })).status, 400);
+        }
+    }
+    for (const action of ['reject','activity','suspend']) {
+        assert.equal((await send(action, slot, 'student.token')).status, 401);
+    }
+    assert.equal((await send('reject', { ...slot, reason: ' Missing details ' })).status, 200);
+    assert.deepEqual(writes, [{ table: 'appointments', fields: { status: 'Cancelled', rejection_reason: 'Missing details' },
+        filters: [['id',slot.id], ['pickup_date',slot.day], ['pickup_time',slot.time], ['status','Pending']] }]);
+});

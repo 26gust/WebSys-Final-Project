@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
-const today = manilaDate();
+let today = manilaDate();
+const overdue = row => isOverdue(row.date, row.time, stages[row.stage]);
 const stages = ['Pending', 'Processing', 'Ready for pickup'];
 const escapeText = str => String(str).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const pretty = iso => new Date(iso).toLocaleDateString('en-US',{timeZone:'UTC',dateStyle:'long'});
@@ -10,6 +11,7 @@ const owner = r => data.users.find(u => u.id === r.user) || { name: 'Student', i
 
 let data = { users: [], requests: [], closed: [] };
 let month = today.slice(0,7);
+let requestSearch = '';
 let page = 'Calendar', selected = '', filter = '', timer;
 const modal = $('modal');
 const shell = $('bookingScreen');
@@ -35,7 +37,39 @@ async function adminCall(action, fields) {
     }
 }
 
+let refreshVersion = 0;
+let polling = false;
+function mayRefresh() {
+    return !document.hidden && !modal.open && !shell.inert && shell.classList.contains('active') &&
+        !document.activeElement.matches('input,textarea,select');
+}
+
+async function refreshQuietly() {
+    if (polling || !mayRefresh()) return;
+    const version = refreshVersion;
+    const view = page;
+    polling = true;
+    try {
+        const next = await adminCall('state');
+        if (!mayRefresh() || version !== refreshVersion || page !== view) return;
+        const changed = JSON.stringify(data) !== JSON.stringify(next);
+        data = next;
+        if (page === 'Transaction History' || page === 'Activity Log') {
+            const panel = $('work').firstElementChild;
+            const rows = await adminCall(page === 'Activity Log' ? 'activity' : 'history');
+            if (!panel?.isConnected || !mayRefresh() || version !== refreshVersion || page !== view) return;
+            if (page === 'Activity Log') renderActivity(panel, rows);
+            else renderHistory(panel, rows, new Map(data.users.map(u=>[u.id,u.name])));
+        } else if (changed) render();
+    } catch {
+        toast('Could not refresh. Retrying automatically.');
+    } finally { polling = false; }
+}
+setInterval(refreshQuietly, 20000);
+document.addEventListener('visibilitychange', refreshQuietly);
+
 async function refresh(message) {
+    refreshVersion++;
     $('busy').hidden = false;
     $('busy').firstElementChild.textContent = 'Loading dashboard…';
     shell.inert = true;
@@ -89,6 +123,7 @@ const icons = {
     Calendar:'M3 5H21V21H3ZM7 3V7M17 3V7M3 10H21M9 15L11 17L15 13',
     'Transaction History':'M3 5V10H8M3 10A9 9 0 1 1 5 18M12 7V12L16 14',
     Requests:'M4 4H20V21H4ZM8 9H9M12 9H16M8 14H9M12 14H16',
+    'Activity Log':'M3 12H7L10 4L14 20L17 12H21',
     'Account settings':'M16 8A4 4 0 1 1 8 8A4 4 0 1 1 16 8M4 21V19Q4 14 12 14T20 19V21',
     Locked:'M7 11V7A5 5 0 0 1 17 7V11M5 11H19V21H5ZM12 15V17',
     Unlock:'M7 11V6A5 5 0 0 1 17 6M5 11H19V21H5ZM12 15V17',
@@ -97,13 +132,14 @@ const icons = {
     Delete:'M3 6H21M9 6V3H15V6M6 6L7 21H17L18 6M10 10V17M14 10V17'
 };
 const icon = name => `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[name]}"/></svg>`;
-$('adminNav').innerHTML = ['Calendar','Requests','Transaction History','Account settings'].map(name =>
+$('adminNav').innerHTML = ['Calendar','Requests','Transaction History','Activity Log','Account settings'].map(name =>
     `<button class="nav-item" title="${name}" aria-label="${name}">${icon(name)}<span>${name}</span></button>`).join('');
 function navigate(name,date='') {
     shell.classList.remove('drawer-open');
     page=name;
     selected=date;
     filter='';
+    requestSearch='';
     render();
     window.scrollTo(0,0);
 }
@@ -134,24 +170,51 @@ $('refresh').onclick = () => refresh();
 if (sessionStorage.getItem('adminToken')) refresh();
 else exitAdmin('Sign in as an administrator to continue.');
 $('queue').onclick=()=>navigate('Requests');
+// Re-evaluate overdue badges as pickup windows end without interrupting a dialog.
+let lastHour = Math.floor(Date.now() / 3600000);
+setInterval(() => {
+    const hour = Math.floor(Date.now() / 3600000);
+    if (hour === lastHour || !mayRefresh()) return;
+    lastHour = hour;
+    if (page === 'Calendar' || page === 'Requests') render();
+}, 30000);
+
 function render() {
+    today = manilaDate();
+    if (month < today.slice(0,7)) month = today.slice(0,7);
     $('breadcrumbCurrent').textContent=selected?'Daily pickups':page;
     document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.title===page));
     $('homeView').classList.toggle('active',page==='Calendar');
     $('work').classList.toggle('active',page!=='Calendar');
     if(page==='Calendar') calendar();
     else if(page==='Requests') requests();
-    else if(page==='Transaction History') showAdminHistory();
+    else if(page==='Transaction History' || page==='Activity Log') showAdminHistory();
     else accounts();
+}
+
+function renderActivity(panel, rows) {
+    const labels = { add:'Account created', edit:'Account edited', reset:'Password reset', unlock:'Account unlocked',
+        delete:'Account deleted', accept:'Request accepted', reject:'Request rejected', ready:'Document ready',
+        collect:'Pickup confirmed', move:'Pickup moved', suspend:'Processing suspended', resume:'Processing resumed' };
+    const date = new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Manila', dateStyle:'medium', timeStyle:'short'});
+    panel.innerHTML = `<h1 class="page-title">Activity Log</h1>
+        <p class="page-subtitle">Admin actions · Philippine time</p>
+        ${rows.map(row=>`<article class="history-row">
+            <div><strong>${escapeText(labels[row.action] || row.action)}</strong>
+            <p>${escapeText(row.subject)}</p>${row.detail?`<p>${escapeText(row.detail)}</p>`:''}</div>
+            <div class="history-outcome">${escapeText(row.username)}<p>${date.format(new Date(row.happened_at))}</p></div>
+        </article>`).join('') || '<p class="record">No admin actions recorded yet.</p>'}`;
 }
 
 async function showAdminHistory() {
     const panel = document.createElement('div');
-    panel.textContent = 'Loading transaction history…';
+    const activity = page === 'Activity Log';
+    panel.textContent = 'Loading records…';
     $('work').replaceChildren(panel);
     try {
-        const rows = await adminCall('history');
+        const rows = await adminCall(activity ? 'activity' : 'history');
         if (!panel.isConnected) return;
+        if (activity) return renderActivity(panel, rows);
         const names = new Map(data.users.map(user => [user.id,user.name]));
         renderHistory(panel, rows, names);
     } catch {
@@ -161,7 +224,7 @@ async function showAdminHistory() {
 
 function calendar() {
     $('currentDateDisplay').textContent=pretty(today);
-    $('summary').textContent=atDay(today).length+' pickups scheduled today';
+    $('summary').textContent=atDay(today).length+' pickups scheduled today · '+data.requests.filter(overdue).length+' overdue';
     $('totals').innerHTML=stages.map((label,i)=>`<div class="stat-card"><span class="stat-label">${label}</span>
         <strong class="stat-value">${data.requests.filter(r=>r.stage===i).length}</strong></div>`).join('');
     const first=month+'-01';
@@ -191,6 +254,10 @@ $('homeCalendarGrid').onclick=e=>{
     if(cell) navigate('Requests',cell.dataset.date);
 };
 
+function reasonField(label) {
+    return `<label>${label}<textarea required name="reason" maxlength="240" rows="3" placeholder="Explain why in 240 characters or fewer"></textarea></label>`;
+}
+
 function changeDay() {
     if(data.closed.includes(selected)) {
         confirmEdit('Resume processing?',`<p>Reopen ${pretty(selected)}. Moved pickups keep their new dates.</p>`,'Resume',async ()=>{
@@ -213,26 +280,64 @@ function changeDay() {
         moves.push({row,next});
     }
     confirmEdit('Suspend processing?',`<p>Close ${pretty(selected)} for pickups. ${moves.length?'The following pickups will move to the next available working day.':'No pickups need to move.'}</p>`+
-        moves.map(({row,next})=>`<p><b>${escapeText(owner(row).name)}</b><br>${pretty(next)} · ${escapeText(row.time)}</p>`).join(''),'Suspend day',async ()=>{
-            await adminCall('suspend',{ day: selected, moves: moves.map(m=>({id:m.row.id, destination:m.next})) });
+        moves.map(({row,next})=>`<p><b>${escapeText(owner(row).name)}</b><br>${pretty(next)} · ${escapeText(row.time)}</p>`).join('') + reasonField('Public suspension reason · visible to all students'),'Suspend day',async form=>{
+            await adminCall('suspend',{ day: selected, reason: form.get('reason'), moves: moves.map(m=>({id:m.row.id, destination:m.next})) });
             return 'Processing suspended';
         },true);
 }
 
+function requestRef(row) {
+    const year = (requestDate(row.createdAt) || row.date).slice(0,4);
+    return 'REQ-' + year + '-' + row.id.slice(-4).toUpperCase();
+}
+
 function requests() {
-    const rows=(selected?atDay(selected):[...data.requests]).sort((a,b)=>a.date.localeCompare(b.date)||a.stage-b.stage);
+    const all = selected ? atDay(selected) : data.requests;
+    const rows = all.filter(row => !filter || overdue(row)).sort((a,b) =>
+        a.date.localeCompare(b.date) || TIME_SLOTS.indexOf(a.time)-TIME_SLOTS.indexOf(b.time) || a.stage-b.stage);
     const actions=['Accept request','Confirm processing done','Mark as picked up'];
     const headings=['Accept request?','Mark ready for pickup?','Confirm document pickup?'];
     const canSuspend = selected && selected >= today;
     $('work').innerHTML=`${selected?'<button class="btn-link" id="back">← Pickup calendar</button>':''}
         <div class="bar"><h1>${selected?pretty(selected):'Document requests'}</h1>
         ${canSuspend?`<button id="suspend" class="${data.closed.includes(selected)?'btn-outline':'btn-danger-outline suspend-day'}">${data.closed.includes(selected)?'Resume processing':'Suspend processing'}</button>`:''}</div>
-        ${rows.map(r=>`<article class="record">
+        ${data.reasons?.[selected] ? `<p class="record">Suspended · ${escapeText(data.reasons[selected])}</p>` : ''}
+        <div class="history-filters">
+        <input id="requestSearch" type="search" placeholder="Name, student number, document or reference" aria-label="Search active requests">
+        <button id="overdueOnly" class="btn-outline btn-sm" aria-pressed="${Boolean(filter)}">${filter?'Show all':'Overdue only'} (${all.filter(overdue).length})</button></div>
+        <p id="noMatches" hidden>No matching requests.</p>
+        ${rows.map(r=>`<article class="record request-entry">
         <div class="details"><strong>${escapeText(owner(r).name)}</strong> <span class="tag state${r.stage}">${stages[r.stage]}</span>
-        ${r.date<today?'<span class="tag state0">Past due</span>':''}
-        <p>${escapeText(r.doc)} · ${escapeText(r.purpose)}</p><small>${pretty(r.date)} · ${escapeText(r.time)} · ${escapeText(owner(r).id)}</small></div>
+        ${overdue(r)?'<span class="tag state0">Overdue</span>':''}
+        <p>${escapeText(r.doc)} · ${escapeText(r.purpose)}</p><small>${escapeText(requestRef(r))} · ${pretty(r.date)} · ${escapeText(r.time)} · ${escapeText(owner(r).id)}</small></div>
+        ${r.movedFrom && r.moveReason ? `<p>Moved from ${pretty(r.movedFrom)} · ${escapeText(r.moveReason)}</p>` : ''}
+        ${r.stage===0?`<button class="btn-danger-outline btn-sm" data-reject="${r.id}">Reject</button>`:''}
         <button class="btn-primary btn-sm" data-request="${r.id}">${actions[r.stage]}</button></article>`).join('')||
-        `<p class="record">${data.closed.includes(selected)?'Processing suspended for this day.':'No pickups scheduled.'}</p>`}`;
+        `<p class="record">${filter?'No overdue pickups.':data.closed.includes(selected)?'Processing suspended for this day.':'No pickups scheduled.'}</p>`}`;
+    const search = $('requestSearch');
+    search.value = requestSearch;
+    search.oninput = () => {
+        requestSearch = search.value;
+        const term = requestSearch.trim().toLowerCase();
+        let matches = 0;
+        $('work').querySelectorAll('.request-entry').forEach(entry => {
+            entry.hidden = !entry.querySelector('.details').textContent.toLowerCase().includes(term);
+            if (!entry.hidden) matches++;
+        });
+        $('noMatches').hidden = !rows.length || matches > 0;
+    };
+    search.oninput();
+    $('work').querySelectorAll('[data-reject]').forEach(button => {
+        const row = rows.find(r=>r.id===button.dataset.reject);
+        button.onclick = () => confirmEdit('Reject request?',
+            `<p>${escapeText(owner(row).name)} · ${escapeText(row.doc)} · ${escapeText(requestRef(row))}</p>
+            <p>This releases the slot. The student will see your reason and can submit a new request.</p>` +
+            reasonField('Reason for rejection'), 'Reject request', async form => {
+                await adminCall('reject', { id: row.id, day: row.date, time: row.time, reason: form.get('reason') });
+                return 'Request rejected. The slot is available again.';
+            }, true);
+    });
+    $('overdueOnly').onclick = () => { filter = filter ? '' : 'overdue'; requests(); };
     if(selected) {
         $('back').onclick=()=>navigate('Calendar');
         if (canSuspend) $('suspend').onclick=changeDay;
