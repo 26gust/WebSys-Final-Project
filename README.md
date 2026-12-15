@@ -15,6 +15,8 @@ A Web Systems and Technologies group finals project for Rizal Technological Univ
 ## Scheduling and notifications
 
 - **Earliest pickup** is one working day after submission for all three documents in the demo. Dates use Philippine time. Weekends and configured holidays are closed. For an existing request, the processing period starts on its original request date.
+- **Duplicate requests** are blocked while the same student has an open request for the same document and purpose, even on a different date. Capitalization and extra spaces do not matter. Reschedule the existing request or wait until it closes. A different purpose is allowed.
+- **Overdue** means an open request has passed the end of its one-hour pickup window in Philippine time. It keeps its processing status. Students can reschedule in Appointments. Staff can filter Requests by **Overdue only** and confirm a late pickup when the document is ready.
 - **Capacity** is 10 bookings per day across all students and time windows. Every record except a cancelled one counts, including completed pickups. The calendar shows campus totals and the signed-in student's own requests. PostgreSQL checks capacity when a request is saved.
 - **Calendar range** covers the current month and the next 47 months. Recent pickup history can extend it back by up to three months. Availability updates when the portal fetches data.
 - **Ready for Pickup** appears when an admin confirms preparation. A pickup date alone never advances a request. After handoff, staff select **Mark as picked up** and confirm. The request becomes **Completed** and stays in My Requests.
@@ -24,7 +26,7 @@ A Web Systems and Technologies group finals project for Rizal Technological Univ
 
 Choose Admin on the [login page](frontend/index.html) and use a provisioned staff account. Students go to [student.html](frontend/student.html) and staff go to [admin.html](frontend/admin.html). Server checks protect account information and actions.
 
-- Open **Requests** or select a working day. Accept a pending request to start processing, then confirm preparation to mark it ready. Older approved rows start in Processing. Requests lists open items oldest first, including past dates beyond the calendar window. Nothing closes automatically.
+- Open **Requests** or select a working day. Accept a pending request to start processing, then confirm preparation to mark it ready. Older approved rows start in Processing. The Requests page lists open items oldest first, including past dates beyond the calendar window. Nothing closes automatically.
 - Choose **Suspend processing** to review new dates before moving pickups. Reopening a date keeps those new schedules. Use Refresh to see other users' changes.
 - **Account settings** supports adding and editing students, unlocking accounts, resetting passwords and deleting accounts without request history. Every change requires the admin password. A reset also ends the student's session. The alumni flag changes the record only.
 
@@ -50,7 +52,7 @@ The portal uses its own accounts. Self-registration, email login and delivery, R
 
 ## API reference
 
-This table describes the Express code in this branch. The preview shares the production database. Before the manual merge, Render still approves requests from the old production site. New requests from the Vercel preview use the portal function to verify the student session through Render and save a pending request.
+This table describes the Express code in this branch. The preview shares the production database. Production submits requests through Render. The Vercel preview verifies the student session through Render and saves pending requests through the portal function. Both use the same database checks.
 
 The hosted API base is `https://websys-final-project.onrender.com/api`. Send JSON for login and appointment changes. Login returns `token`, `sessionId` and a `user` object with `studentNumber`, `fullName`, `email` and `isAlumni`. For protected routes the portal sends `Authorization: Bearer <token>` and `x-session-id: <sessionId>`. The API checks the signed session against the student's active session.
 

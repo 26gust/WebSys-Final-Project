@@ -189,6 +189,9 @@ export function portalHandler(db, rules) {
         try {
             return await route(db, rules, body, request.headers.get('Authorization'));
         } catch (error) {
+            if (error.message === 'DUPLICATE_REQUEST') {
+                return json({ code: 'DUPLICATE_REQUEST', message: 'This document and purpose already have an open request. Check My Requests or reschedule it in Appointments.' }, 409);
+            }
             if (error.message === 'INVALID_PICKUP_TIME') return fail('Pickup must be between the request time and now.');
             if (error.message === 'ACCOUNT_HAS_REQUESTS') return fail('Accounts with request history cannot be deleted.', 409);
             if (error.code === '23505') return fail('That account or suspension already exists.', 409);

@@ -1777,3 +1777,12 @@ dialog p { margin: 12px 0; font-size: 14px; color: var(--text-body); }
     .history-filters, .history-row { flex-direction:column; }
     .history-outcome { text-align:left; border-top:1px solid var(--border); padding-top:12px; }
 }
+
+.status-overdue, #overdueNotice, #overdueOnly[aria-pressed="true"] {
+    color:#92400e;
+    background:#fff7df;
+    border-color:#edc36e;
+}
+#overdueNotice { margin-bottom:14px; white-space:normal; }
+#overdueNotice:hover, #overdueOnly[aria-pressed="true"]:hover { background:#ffedbc; color:#78350f; }
+#overdueNotice[hidden] { display:none; }

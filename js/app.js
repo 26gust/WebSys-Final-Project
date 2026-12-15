@@ -147,9 +147,13 @@ function initEventListeners() {
     byId('calendarDayPopover').onclick = event => {
         if (event.target === event.currentTarget) closeCalendarPopover();
     };
+    byId('overdueNotice').onclick = () => switchView('appointmentsView', 'Appointments');
     let today = manilaDate();
+    let hour = new Date().getUTCHours();
     setInterval(() => {
-        if (today === manilaDate()) return;
+        const currentHour = new Date().getUTCHours();
+        if (today === manilaDate() && hour === currentHour) return;
+        hour = currentHour;
         today = manilaDate();
         expireNotifications();
         setTodayDateDisplay();
@@ -329,12 +333,20 @@ function showDocumentCatalog() {
     selectedDoc = null;
 }
 
+function warnDuplicate(type, purpose) {
+    const existing = duplicateRequest(appointments, type, purpose);
+    if (!existing) return false;
+    notify(`You already have an open request for this purpose (${formatRequestId(existing)}). Reschedule it in Appointments.`);
+    return true;
+}
+
 function goToWizardStep(step) {
     if (step > currentStep && !requestPurpose()) {
         notify('Please enter the purpose of your document request.');
         byId(byId('purpose').value === 'Other' ? 'otherPurpose' : 'purpose').focus();
         return;
     }
+    if (step > currentStep && warnDuplicate(selectedDoc.name, requestPurpose())) return;
     if (step === 3) {
         const date = byId('preferredPickupDate').value;
         const error = date ? pickupDateError(date, selectedDoc.name) : 'Please select a preferred pickup date.';
@@ -398,6 +410,7 @@ async function handleRequestSubmit(e) {
         return;
     }
 
+    if (warnDuplicate(documentType, purpose)) return;
     const appointmentData = {
         pickupDate: pickupDate,
         pickupTime: timeSlot,
@@ -434,7 +447,7 @@ async function handleRequestSubmit(e) {
             await refreshAfterSave(data, `Request submitted for approval. Reserved pickup on ${formatReadableDate(pickupDate)}, ${timeRange(timeSlot)}.`);
         } else {
             if (response.status === 409) {
-                goToWizardStep(2);
+                goToWizardStep(data.code === 'DUPLICATE_REQUEST' ? 1 : 2);
                 await loadAppointments();
             }
             notify(data.message || 'Failed to book appointment');
@@ -535,8 +548,16 @@ async function loadAppointments({ showLoading = false, savedMessage = '' } = {})
     }
 }
 
+function missedPickup(apt) {
+    return isOverdue(apt.pickupDate, apt.pickup_time, apt.status);
+}
+
 function renderDashboardStats() {
-    const next = appointments.filter(a => a.pickupDate >= manilaDate() &&
+    const overdue = appointments.filter(missedPickup).length;
+    const notice = byId('overdueNotice');
+    notice.hidden = !overdue;
+    notice.textContent = `${overdue} overdue pickup${overdue === 1 ? '' : 's'} · Review or reschedule →`;
+    const next = appointments.filter(a => a.pickupDate >= manilaDate() && !missedPickup(a) &&
         !['Completed', 'Cancelled'].includes(getAppointmentStatus(a)))
         .sort((a, b) => a.pickupDate.localeCompare(b.pickupDate) || TIME_SLOTS.indexOf(a.pickup_time) - TIME_SLOTS.indexOf(b.pickup_time))[0];
     byId('nextPickup').classList.toggle('upcoming', Boolean(next));
@@ -568,7 +589,7 @@ function renderRequestsTable() {
         const docLabel = apt.documentType.toLowerCase();
         const reqId = formatRequestId(apt).toLowerCase();
 
-        const matchesStatus = filterValue === 'all' || status === filterValue;
+        const matchesStatus = filterValue === 'all' || status === filterValue || (filterValue === 'overdue' && missedPickup(apt));
         const matchesSearch = !searchQuery || docLabel.includes(searchQuery) || reqId.includes(searchQuery);
         return matchesStatus && matchesSearch;
     });
@@ -601,6 +622,7 @@ function renderRequestsTable() {
                 <td>${escapeHtml(dateLabel)}</td>
                 <td>
                     <span class="status-badge status-${statusClass}">${escapeHtml(status)}</span>
+                    ${missedPickup(apt) ? '<span class="status-badge status-overdue">Overdue</span>' : ''}
                 </td>
                 <td class="text-right">
                     <button type="button" class="row-chevron-btn" aria-expanded="false" aria-label="Toggle request details">&rsaquo;</button>
@@ -647,9 +669,10 @@ function renderRequestsTable() {
 function bindCancellation(button) {
     button.onclick = async () => {
         const id = button.dataset.id;
-        if (!await confirmCancellation(id)) return;
+        const apt = appointments.find(item => item.id === id);
+        if (!apt || !await confirmCancellation(id)) return;
         try {
-            await updateAppointment(id, { status: 'Cancelled' });
+            await updateAppointment(id, { status: 'Cancelled', expectedDate: apt.pickupDate, expectedTime: apt.pickup_time });
         } catch (error) {
             notify(error.message);
         }
@@ -677,6 +700,7 @@ async function saveAppointment(id, changes) {
     }
     if (!response.ok) {
         const data = await response.json().catch(() => ({}));
+        if (response.status === 409) await loadAppointments();
         throw new Error(data.message || 'Could not update the request.');
     }
     const message = changes.status ? 'Request cancelled. Your pickup slot has been released.' : 'Pickup schedule saved!';
@@ -685,7 +709,9 @@ async function saveAppointment(id, changes) {
 
 function populatePickupFields() {
     const apt = appointments.find(a => a.id === byId('appointmentRequestSelect').value);
-    byId('selectedDate').value = apt?.pickupDate || '';
+    byId('selectedDate').value = apt && !missedPickup(apt) ? apt.pickupDate : '';
+    byId('selectedDate').dataset.original = apt?.pickupDate || '';
+    byId('appointmentTimeSlot').dataset.original = apt?.pickup_time || '';
     byId('appointmentTimeSlot').value = apt?.pickup_time || '10:00 AM';
 }
 
@@ -694,6 +720,7 @@ function renderAppointmentsView() {
     const listEl = document.getElementById('appointmentsList');
     const active = appointments.filter(a => !['Cancelled', 'Completed'].includes(getAppointmentStatus(a)));
 
+    active.sort((a,b) => Number(missedPickup(b)) - Number(missedPickup(a)) || a.pickupDate.localeCompare(b.pickupDate));
     const selected = selectEl.value;
     selectEl.innerHTML = '<option value="">Select request</option>';
     active.forEach(apt => {
@@ -710,7 +737,8 @@ function renderAppointmentsView() {
 
     listEl.innerHTML = active.map(apt => `
         <div class="pickup-card">
-            <div class="pickup-card-header"><h3>${escapeHtml(apt.documentType)}</h3></div>
+            <div class="pickup-card-header"><h3>${escapeHtml(apt.documentType)}</h3>
+                ${missedPickup(apt) ? '<span class="status-badge status-overdue">Overdue</span>' : ''}</div>
             <div class="pickup-card-meta">${escapeHtml(formatShortDate(apt.pickupDate))} &bull; ${escapeHtml(timeRange(apt.pickup_time))}</div>
             <div class="pickup-card-location">Management Information System Office · ${escapeHtml(getAppointmentStatus(apt))}</div>
             <div class="pickup-card-actions">
@@ -743,12 +771,17 @@ async function handleSchedulePickup(e) {
         return;
     }
 
+    if (byId('selectedDate').dataset.original !== apt.pickupDate || byId('appointmentTimeSlot').dataset.original !== apt.pickup_time) {
+        populatePickupFields();
+        return notify('This pickup changed. Review its new schedule before saving.');
+    }
+    if (pickupDate === apt.pickupDate && pickupTime === apt.pickup_time) return notify('Choose a different date or time.');
     if (suspendedDays.has(pickupDate)) return notify('Processing is suspended for this day.');
     const invalid = dateError(pickupDate, apt.documentType, apt.createdAt, pickupTime);
     if (invalid) return notify(invalid);
 
     try {
-        await updateAppointment(id, { pickupDate, pickupTime });
+        await updateAppointment(id, { pickupDate, pickupTime, expectedDate: apt.pickupDate, expectedTime: apt.pickup_time });
         document.getElementById('appointmentForm').reset();
     } catch (err) {
         notify(err.message);
@@ -1163,9 +1196,10 @@ function renderNotifications() {
         const old = previous[id];
         const moved = old && old.schedule !== schedule;
         const detail = `${documentType} · ${formatShortDate(pickupDate)} · ${timeRange(pickup_time)}`;
-        const reminder = pickupDate === tomorrowISO && status === 'Processing';
+        const overdue = missedPickup(apt);
+        const reminder = pickupDate === tomorrowISO && ['Processing','Ready for Pickup'].includes(status);
         if (pickupDate <= cutoff && !moved && (!old || old.status === status)) continue;
-        snapshot[id] = { status, schedule, reminder };
+        snapshot[id] = { status, schedule, reminder, overdue };
         if (status === 'Cancelled' || status === 'Completed') {
             if (old?.status !== status) add('Request ' + status.toLowerCase(), detail);
             continue;
@@ -1179,6 +1213,7 @@ function renderNotifications() {
         if (moved) add('Pickup rescheduled', detail);
         if (reminder && (!old?.reminder || moved)) add('Pickup tomorrow', detail);
         if (ready) add('Ready for pickup', detail);
+        if (overdue && (!old?.overdue || moved)) add('Pickup window passed', detail + ' · Reschedule in Appointments.');
     }
     log.splice(100);
     displayNotifications(key, { log, previous: snapshot, full: fullDates });

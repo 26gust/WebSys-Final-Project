@@ -80,6 +80,22 @@ function earliestPickup(documentType, requestedOn = manilaDate()) {
     return d.toISOString().slice(0, 10);
 }
 
+function pickupStart(iso, time) {
+    const hour = parseInt(time, 10) + (time.endsWith('PM') ? 12 : 0);
+    return Date.parse(`${iso}T${String(hour).padStart(2, '0')}:00:00+08:00`);
+}
+
+function isOverdue(iso, time, status, now = Date.now()) {
+    return !['Cancelled', 'Completed'].includes(status) && TIME_SLOTS.includes(time) &&
+        now >= pickupStart(iso, time) + 3600000;
+}
+
+function duplicateRequest(rows, type, purpose) {
+    const normalize = value => value.trim().replace(/\s+/g, ' ').toLowerCase();
+    return rows.find(row => !['Completed','Cancelled'].includes(row.status) &&
+        row.document_type === type && normalize(row.purpose) === normalize(purpose));
+}
+
 function dateError(iso, documentType, requestedOn, time, now = new Date()) {
     const today = manilaDate(now);
     if (!isOpenDay(iso)) return 'Pickup is only available on non-holiday weekdays.';
@@ -89,15 +105,13 @@ function dateError(iso, documentType, requestedOn, time, now = new Date()) {
     const earliest = ready > today ? ready : today;
     if (iso < earliest) return `Earliest pickup date is ${earliest}.`;
     if (iso === today && time) {
-        const hour = parseInt(time, 10) + (time.endsWith('PM') ? 12 : 0);
-        const start = new Date(`${iso}T${String(hour).padStart(2, '0')}:00:00+08:00`);
-        if (start <= now) return 'Choose a pickup time that has not started yet.';
+        if (pickupStart(iso, time) <= now) return 'Choose a pickup time that has not started yet.';
     }
     return null;
 }
 
 if (typeof module !== 'undefined') {
-    module.exports = { PROCESSING_DAYS, TIME_SLOTS, manilaDate, requestDate, dateError, calendarLimit, earliestPickup, holidayNameFor };
+    module.exports = { isOverdue, duplicateRequest, PROCESSING_DAYS, TIME_SLOTS, manilaDate, requestDate, dateError, calendarLimit, earliestPickup, holidayNameFor };
 }
 
 if (typeof Deno !== 'undefined') {

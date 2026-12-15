@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
-const today = manilaDate();
+let today = manilaDate();
+const overdue = row => isOverdue(row.date, row.time, stages[row.stage]);
 const stages = ['Pending', 'Processing', 'Ready for pickup'];
 const escapeText = str => String(str).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const pretty = iso => new Date(iso).toLocaleDateString('en-US',{timeZone:'UTC',dateStyle:'long'});
@@ -134,7 +135,18 @@ $('refresh').onclick = () => refresh();
 if (sessionStorage.getItem('adminToken')) refresh();
 else exitAdmin('Sign in as an administrator to continue.');
 $('queue').onclick=()=>navigate('Requests');
+// Re-evaluate overdue badges as pickup windows end without interrupting a dialog.
+let lastHour = Math.floor(Date.now() / 3600000);
+setInterval(() => {
+    const hour = Math.floor(Date.now() / 3600000);
+    if (hour === lastHour || modal.open || shell.inert || document.hidden) return;
+    lastHour = hour;
+    if (page === 'Calendar' || page === 'Requests') render();
+}, 30000);
+
 function render() {
+    today = manilaDate();
+    if (month < today.slice(0,7)) month = today.slice(0,7);
     $('breadcrumbCurrent').textContent=selected?'Daily pickups':page;
     document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.title===page));
     $('homeView').classList.toggle('active',page==='Calendar');
@@ -161,7 +173,7 @@ async function showAdminHistory() {
 
 function calendar() {
     $('currentDateDisplay').textContent=pretty(today);
-    $('summary').textContent=atDay(today).length+' pickups scheduled today';
+    $('summary').textContent=atDay(today).length+' pickups scheduled today · '+data.requests.filter(overdue).length+' overdue';
     $('totals').innerHTML=stages.map((label,i)=>`<div class="stat-card"><span class="stat-label">${label}</span>
         <strong class="stat-value">${data.requests.filter(r=>r.stage===i).length}</strong></div>`).join('');
     const first=month+'-01';
@@ -220,19 +232,23 @@ function changeDay() {
 }
 
 function requests() {
-    const rows=(selected?atDay(selected):[...data.requests]).sort((a,b)=>a.date.localeCompare(b.date)||a.stage-b.stage);
+    const all = selected ? atDay(selected) : data.requests;
+    const rows = all.filter(row => !filter || overdue(row)).sort((a,b) =>
+        a.date.localeCompare(b.date) || TIME_SLOTS.indexOf(a.time)-TIME_SLOTS.indexOf(b.time) || a.stage-b.stage);
     const actions=['Accept request','Confirm processing done','Mark as picked up'];
     const headings=['Accept request?','Mark ready for pickup?','Confirm document pickup?'];
     const canSuspend = selected && selected >= today;
     $('work').innerHTML=`${selected?'<button class="btn-link" id="back">← Pickup calendar</button>':''}
         <div class="bar"><h1>${selected?pretty(selected):'Document requests'}</h1>
         ${canSuspend?`<button id="suspend" class="${data.closed.includes(selected)?'btn-outline':'btn-danger-outline suspend-day'}">${data.closed.includes(selected)?'Resume processing':'Suspend processing'}</button>`:''}</div>
+        <button id="overdueOnly" class="btn-outline btn-sm" aria-pressed="${Boolean(filter)}">${filter?'Show all':'Overdue only'} (${all.filter(overdue).length})</button>
         ${rows.map(r=>`<article class="record">
         <div class="details"><strong>${escapeText(owner(r).name)}</strong> <span class="tag state${r.stage}">${stages[r.stage]}</span>
-        ${r.date<today?'<span class="tag state0">Past due</span>':''}
+        ${overdue(r)?'<span class="tag state0">Overdue</span>':''}
         <p>${escapeText(r.doc)} · ${escapeText(r.purpose)}</p><small>${pretty(r.date)} · ${escapeText(r.time)} · ${escapeText(owner(r).id)}</small></div>
         <button class="btn-primary btn-sm" data-request="${r.id}">${actions[r.stage]}</button></article>`).join('')||
-        `<p class="record">${data.closed.includes(selected)?'Processing suspended for this day.':'No pickups scheduled.'}</p>`}`;
+        `<p class="record">${filter?'No overdue pickups.':data.closed.includes(selected)?'Processing suspended for this day.':'No pickups scheduled.'}</p>`}`;
+    $('overdueOnly').onclick = () => { filter = filter ? '' : 'overdue'; requests(); };
     if(selected) {
         $('back').onclick=()=>navigate('Calendar');
         if (canSuspend) $('suspend').onclick=changeDay;

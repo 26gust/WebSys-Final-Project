@@ -111,6 +111,7 @@
                         <button id="newRequest" class="btn-primary">＋ Request a document</button>
                     </div>
 
+                    <button id="overdueNotice" class="btn-outline" hidden></button>
                     <div class="stats-grid" data-schedule>
                         <div class="stat-card">
                             <span class="stat-label">Total requests</span>
@@ -341,6 +342,7 @@
                     <div class="toolbar">
                         <select id="requestStatusFilter" aria-label="Filter requests by status">
                             <option value="all">All Requests</option>
+                            <option value="overdue">Overdue</option>
                             <option value="Pending">Pending</option>
                             <option value="Processing">Processing</option>
                             <option value="Ready for Pickup">Ready for Pickup</option>

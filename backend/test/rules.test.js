@@ -38,3 +38,24 @@ test('older requests can move to today only before the pickup window starts', ()
     assert.equal(move('11:00 AM'), null);
     assert.equal(move('01:00 PM'), null);
 });
+
+const { isOverdue, duplicateRequest } = require('../config/rules');
+
+test('overdue starts at the end of the Manila pickup hour, even across noon', () => {
+    const missed = (time, status, when) => isOverdue('2026-12-15', time, status, Date.parse(when));
+    assert.equal(missed('11:00 AM', 'Processing', '2026-12-15T03:59:59Z'), false);
+    assert.equal(missed('11:00 AM', 'Processing', '2026-12-15T04:00:00Z'), true);
+    assert.equal(missed('04:00 PM', 'Ready for Pickup', '2026-12-15T09:00:00Z'), true);
+    for (const status of ['Cancelled','Completed']) {
+        assert.equal(missed('10:00 AM', status, '2026-12-16T04:00:00Z'), false);
+    }
+});
+
+test('open duplicates match across dates, capitalization and whitespace', () => {
+    const row = { document_type:'Grade Slip', purpose:'   My  record  ', status:'Pending' };
+    const duplicate = () => duplicateRequest([row], 'Grade Slip', 'my record');
+    for (row.status of ['Pending','Processing','approved','Ready for Pickup']) assert.equal(duplicate(), row);
+    assert.equal(duplicateRequest([row], 'Grade Slip', 'Employment'), undefined);
+    assert.equal(duplicateRequest([row], 'Certificate of Enrollment', 'my record'), undefined);
+    for (row.status of ['Cancelled','Completed']) assert.equal(duplicate(), undefined);
+});
