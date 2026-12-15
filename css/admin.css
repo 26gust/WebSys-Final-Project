@@ -1,3 +1,5 @@
+/* Keep the dashboard in place when filters remove the page scrollbar. */
+html:has(body.admin) { scrollbar-gutter: stable; }
 .admin #queue { background:white; color:var(--primary); }
 .admin #queue:hover { background:var(--accent-soft); }
 .admin .calendar-day:disabled { opacity:.72; }
@@ -53,33 +55,62 @@
 }
 #noMatches { margin-top:18px; }
 .admin dialog.date-dialog {
-    width:min(860px,calc(100vw - 28px)); max-width:none; max-height:min(82dvh,780px);
-    min-height:min(420px,82dvh);
+    width:min(1060px,calc(100% - 28px)); max-width:none;
+    height:min(82dvh,780px);
     padding:22px; border:1px solid var(--border); border-radius:16px; box-shadow:0 24px 70px #071b3b40;
+}
+.admin dialog.date-dialog[open] {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto auto minmax(120px,1fr) auto;
 }
 .admin dialog.date-dialog::backdrop { background:#0b1f3b70; backdrop-filter:blur(2px); }
 .date-dialog-head,.date-dialog-footer { display:flex; align-items:center; justify-content:space-between; gap:16px; }
 .date-dialog-head h2 { margin:0; font-size:21px; }
 .date-dialog-head p { margin:5px 0 0; color:var(--text-muted); }
-.date-dialog-filters { display:grid; grid-template-columns:minmax(200px,1.4fr) repeat(2,minmax(135px,.7fr)) auto; align-items:center; gap:9px; margin:18px 0 12px; }
-.date-dialog-filters input,.date-dialog-filters select { min-width:0; width:100%; padding:10px; border:1px solid var(--border); border-radius:8px; font:inherit; background:white; }
-.date-dialog-list { min-height:180px; max-height:52dvh; overflow:auto; }
-.date-dialog-list .record { display:flex; align-items:center; justify-content:space-between; gap:14px; }
-.date-dialog-list .record { min-height:92px; }
-.date-dialog-actions { display:flex; flex:0 0 190px; justify-content:flex-end; gap:8px; }
-.date-dialog-empty { min-height:92px; display:flex; align-items:center; }
-.overdue-toggle { min-width:132px; min-height:40px; }
-.overdue-toggle.is-active { color:#854d0e; background:#fef3c7; border-color:#fbbf24; }
+.date-dialog-filters {
+    display:grid; grid-template-columns:minmax(0,2.3fr) repeat(2,minmax(145px,1fr)) 154px;
+    gap:10px; margin:18px 0 12px;
+}
+.admin .date-dialog-filters > :is(input,select,button) {
+    width:100%; min-width:0; height:46px; margin:0; padding:0 12px;
+}
+.date-dialog-list { overflow:auto; scrollbar-gutter:stable; overscroll-behavior:contain; }
+.date-dialog-list .record:first-child { margin-top:0; }
+.date-dialog-empty { min-height:92px; justify-content:center; color:var(--text-muted); }
+.admin .request-entry {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start;
+    gap:12px 20px; min-height:96px;
+}
+.request-entry .details { min-width:0; }
+.request-actions {
+    display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px;
+    align-self:end; justify-self:end;
+}
+#work, .date-dialog-list { container-type:inline-size; }
+.request-filters {
+    display:grid; grid-template-columns:minmax(0,1fr) auto auto 154px;
+    align-items:center;
+}
+.request-date-filter { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.request-filters :is(input,select,button) { height:46px; padding-block:0; }
+@container (max-width:960px) {
+    .request-filters { grid-template-columns:minmax(0,1fr) 210px; }
+}
+@container (max-width:580px) {
+    .request-filters { grid-template-columns:minmax(0,1fr); gap:8px; }
+    .admin .request-entry { grid-template-columns:minmax(0,1fr); }
+}
+.overdue-toggle[aria-pressed="true"] { color:#854d0e; background:#fef3c7; border-color:#fbbf24; }
 .day-notice { padding:11px 14px; border-radius:8px; border:1px solid; }
 .day-notice.suspended { color:#6b21a8; background:#f3e8ff; border-color:#c084fc; }
 .day-notice.holiday { color:#92400e; background:#fef3c7; border-color:#fbbf24; }
 .day-notice.full { color:#b91c1c; background:#fee2e2; border-color:#f87171; }
 .date-dialog-list .record p { margin:6px 0 0; color:var(--text-muted); }
 .date-dialog-footer { justify-content:flex-end; margin-top:14px; }
-@media(max-width:700px) {
-    .admin dialog.date-dialog { padding:16px; }
-    .date-dialog-filters { grid-template-columns:1fr 1fr; }
-    .date-dialog-filters input { grid-column:1/-1; }
-    .date-dialog-list .record { align-items:flex-start; flex-wrap:wrap; }
-    .date-dialog-actions { flex-basis:100%; }
+@media(max-width:760px) {
+    .admin dialog.date-dialog { padding:16px; height:90dvh; }
+    .date-dialog-filters { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:12px; }
+    .date-dialog-filters :is(input,button) { grid-column:1/-1; }
+    .admin .date-dialog-filters > select { padding-inline:6px; font-size:14px; }
 }

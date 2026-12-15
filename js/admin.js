@@ -260,6 +260,19 @@ $('homeCalendarGrid').onclick=e=>{
     if(cell && !cell.disabled) showDateDialog(cell.dataset.date);
 };
 
+function overdueToggle(rows, active, attribute) {
+    return `<button type="button" class="btn-outline btn-sm overdue-toggle" ${attribute}
+        aria-pressed="${active}">Overdue only (${rows.filter(overdue).length})</button>`;
+}
+
+dateDialog.onclick = event => {
+    if (event.target !== dateDialog) return;
+    const {left, right, top, bottom} = dateDialog.getBoundingClientRect();
+    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) {
+        dateDialog.close();
+    }
+};
+
 let dateSearch='', dateAction='', dateSort='action', dateOverdue=false;
 function showDateDialog(date) {
     const all=atDay(date);
@@ -281,16 +294,15 @@ function showDateDialog(date) {
         <div class="date-dialog-filters"><input type="search" data-date-search value="${escapeText(dateSearch)}" placeholder="Name, student number, document, reference or date" aria-label="Search this day's requests">
         <select data-date-action aria-label="Filter by next action"><option value="">All actions</option><option value="0">Accept request</option><option value="1">Confirm processing</option><option value="2">Mark as picked up</option></select>
         <select data-date-sort aria-label="Sort requests"><option value="action">Sort by action</option><option value="name">Sort by name</option><option value="student">Sort by student number</option><option value="document">Sort by document</option></select>
-        <button type="button" class="btn-outline btn-sm overdue-toggle ${dateOverdue?'is-active':''}" data-overdue aria-pressed="${dateOverdue}">${dateOverdue?'Overdue only':'Show all'} (${all.filter(overdue).length})</button></div>
-        <div class="date-dialog-list">${visible.map(r=>`<article class="record">
-            <div><strong>${escapeText(owner(r).name)}</strong> <span class="tag state${r.stage}">${stages[r.stage]}</span>
+        ${overdueToggle(all, dateOverdue, 'data-overdue')}</div>
+        <div class="date-dialog-list">${visible.map(r=>`<article class="record request-entry">
+            <div class="details"><strong>${escapeText(owner(r).name)}</strong> <span class="tag state${r.stage}">${stages[r.stage]}</span>
             ${overdue(r)?'<span class="tag state0">Overdue</span>':''}
             <p>${escapeText(r.user)} · ${escapeText(r.doc)} · ${escapeText(r.purpose)} · ${pretty(r.date)} · ${escapeText(r.time)}</p></div>
-            <div class="date-dialog-actions">${r.stage===0?`<button type="button" class="btn-danger-outline btn-sm" data-date-reject="${r.id}">Reject</button>`:''}
+            <div class="request-actions">${r.stage===0?`<button type="button" class="btn-danger-outline btn-sm" data-date-reject="${r.id}">Reject</button>`:''}
             <button type="button" class="btn-primary btn-sm" data-date-action-id="${r.id}">${['Accept request','Confirm processing done','Mark as picked up'][r.stage]}</button></div></article>`).join('') || `<p class="record date-dialog-empty">${all.length?'No requests match these filters.':'No active requests for this date.'}</p>`}</div>
         <footer class="date-dialog-footer"><button type="button" class="btn-outline" data-view-more>View more in Requests</button></footer>`;
     dateDialog.querySelector('[data-close-date]').onclick=()=>dateDialog.close();
-    dateDialog.onclick=e=>{if(e.target===dateDialog)dateDialog.close()};
     dateDialog.querySelector('[data-date-search]').oninput=e=>{const value=e.target.value;const position=e.target.selectionStart;dateSearch=value;showDateDialog(date);const input=dateDialog.querySelector('[data-date-search]');input.focus();input.setSelectionRange(position,position)};
     dateDialog.querySelector('[data-date-action]').value=dateAction;
     dateDialog.querySelector('[data-date-action]').onchange=e=>{dateAction=e.target.value;showDateDialog(date)};
@@ -357,22 +369,24 @@ function requests() {
     $('work').innerHTML=`<div class="bar"><h1>Document requests</h1>
         ${canSuspend?`<button id="suspend" class="${data.closed.includes(suspensionDate)?'btn-outline':'btn-danger-outline suspend-day'}">${data.closed.includes(suspensionDate)?'Resume processing':'Suspend processing'}</button>`:''}</div>
         ${dayNotice}
-        <div class="history-filters">
+        <div class="history-filters request-filters">
         <input id="requestSearch" type="search" placeholder="Name, student number, document, reference or date" aria-label="Search active requests">
         <select id="requestStageFilter" aria-label="Filter requests by next action">
             <option value="">All next actions</option><option value="0">Accept request</option>
             <option value="1">Confirm processing</option><option value="2">Mark as picked up</option>
         </select>
         <label class="request-date-filter">Appointment date <input id="appointmentDateFilter" type="date" aria-label="Filter by appointment date"></label>
-        <button id="overdueOnly" class="btn-outline btn-sm overdue-toggle ${filter?'is-active':''}" aria-pressed="${Boolean(filter)}">${filter?'Overdue only':'Show all'} (${all.filter(overdue).length})</button></div>
+        ${overdueToggle(all, Boolean(filter), 'id="overdueOnly"')}</div>
         <p id="noMatches" hidden>No matching requests.</p>
         ${filteredRows.map(r=>`<article class="record request-entry" data-search-date="${escapeText(r.date)}">
         <div class="details"><strong>${escapeText(owner(r).name)}</strong> <span class="tag state${r.stage}">${stages[r.stage]}</span>
         ${overdue(r)?'<span class="tag state0">Overdue</span>':''}
-        <p>${escapeText(r.doc)} · ${escapeText(r.purpose)}</p><small>${escapeText(requestRef(r))} · ${pretty(r.date)} · ${escapeText(r.time)} · ${escapeText(owner(r).id)}</small></div>
-        ${r.movedFrom && r.moveReason ? `<p>Moved from ${pretty(r.movedFrom)} · ${escapeText(r.moveReason)}</p>` : ''}
-        ${r.stage===0?`<button class="btn-danger-outline btn-sm" data-reject="${r.id}">Reject</button>`:''}
-        <button class="btn-primary btn-sm" data-request="${r.id}">${actions[r.stage]}</button></article>`).join('')||
+        <p>${escapeText(r.doc)} · ${escapeText(r.purpose)}</p><small>${escapeText(requestRef(r))} · ${pretty(r.date)} · ${escapeText(r.time)} · ${escapeText(owner(r).id)}</small>
+        ${r.movedFrom && r.moveReason ? `<p>Moved from ${pretty(r.movedFrom)} · ${escapeText(r.moveReason)}</p>` : ''}</div>
+        <div class="request-actions">
+            ${r.stage===0?`<button class="btn-danger-outline btn-sm" data-reject="${r.id}">Reject</button>`:''}
+            <button class="btn-primary btn-sm" data-request="${r.id}">${actions[r.stage]}</button>
+        </div></article>`).join('')||
         `<p class="record">${all.length?'No requests match these filters.':filter?'No overdue pickups.':'No pickups scheduled.'}</p>`}`;
     const search = $('requestSearch');
     search.value = requestSearch;

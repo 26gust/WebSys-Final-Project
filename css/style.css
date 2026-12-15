@@ -378,9 +378,15 @@ body {
 .main-content {
     flex: 1;
     padding: 20px 28px;
-    max-width: 1180px;
+    max-width: clamp(1180px, 92%, 1760px);
     width: 100%;
     margin: 0 auto;
+}
+
+/* Keep the student request form readable on wide dashboards. */
+#requestView {
+    max-width: 1124px;
+    margin-inline: auto;
 }
 
 /* =========================================================
