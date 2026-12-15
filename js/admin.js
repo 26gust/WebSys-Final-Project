@@ -281,15 +281,16 @@ function showDateDialog(date) {
         <div class="date-dialog-filters"><input type="search" data-date-search value="${escapeText(dateSearch)}" placeholder="Name, student number, document, reference or date" aria-label="Search this day's requests">
         <select data-date-action aria-label="Filter by next action"><option value="">All actions</option><option value="0">Accept request</option><option value="1">Confirm processing</option><option value="2">Mark as picked up</option></select>
         <select data-date-sort aria-label="Sort requests"><option value="action">Sort by action</option><option value="name">Sort by name</option><option value="student">Sort by student number</option><option value="document">Sort by document</option></select>
-        <button type="button" class="btn-outline btn-sm" data-overdue aria-pressed="${dateOverdue}">${dateOverdue?'Show all':'Overdue only'} (${all.filter(overdue).length})</button></div>
+        <button type="button" class="btn-outline btn-sm overdue-toggle ${dateOverdue?'is-active':''}" data-overdue aria-pressed="${dateOverdue}">${dateOverdue?'Overdue only':'Show all'} (${all.filter(overdue).length})</button></div>
         <div class="date-dialog-list">${visible.map(r=>`<article class="record">
             <div><strong>${escapeText(owner(r).name)}</strong> <span class="tag state${r.stage}">${stages[r.stage]}</span>
             ${overdue(r)?'<span class="tag state0">Overdue</span>':''}
             <p>${escapeText(r.user)} · ${escapeText(r.doc)} · ${escapeText(r.purpose)} · ${pretty(r.date)} · ${escapeText(r.time)}</p></div>
-            ${r.stage===0?`<button type="button" class="btn-danger-outline btn-sm" data-date-reject="${r.id}">Reject</button>`:''}
-            <button type="button" class="btn-primary btn-sm" data-date-action-id="${r.id}">${['Accept request','Confirm processing done','Mark as picked up'][r.stage]}</button></article>`).join('') || `<p class="record">${all.length?'No requests match these filters.':'No active requests for this date.'}</p>`}</div>
+            <div class="date-dialog-actions">${r.stage===0?`<button type="button" class="btn-danger-outline btn-sm" data-date-reject="${r.id}">Reject</button>`:''}
+            <button type="button" class="btn-primary btn-sm" data-date-action-id="${r.id}">${['Accept request','Confirm processing done','Mark as picked up'][r.stage]}</button></div></article>`).join('') || `<p class="record date-dialog-empty">${all.length?'No requests match these filters.':'No active requests for this date.'}</p>`}</div>
         <footer class="date-dialog-footer"><button type="button" class="btn-outline" data-view-more>View more in Requests</button></footer>`;
     dateDialog.querySelector('[data-close-date]').onclick=()=>dateDialog.close();
+    dateDialog.onclick=e=>{if(e.target===dateDialog)dateDialog.close()};
     dateDialog.querySelector('[data-date-search]').oninput=e=>{const value=e.target.value;const position=e.target.selectionStart;dateSearch=value;showDateDialog(date);const input=dateDialog.querySelector('[data-date-search]');input.focus();input.setSelectionRange(position,position)};
     dateDialog.querySelector('[data-date-action]').value=dateAction;
     dateDialog.querySelector('[data-date-action]').onchange=e=>{dateAction=e.target.value;showDateDialog(date)};
@@ -350,9 +351,11 @@ function requests() {
     const headings=['Accept request?','Mark ready for pickup?','Confirm document pickup?'];
     const suspensionDate = requestDateFilter || selected;
     const canSuspend = suspensionDate && suspensionDate >= today;
+    const isSuspended=data.closed.includes(suspensionDate), isFull=booked(suspensionDate)>=MAX_BOOKINGS_PER_DAY;
+    const dayNotice=isSuspended?`<p class="day-notice suspended">${pretty(suspensionDate)} · Processing suspended${data.reasons?.[suspensionDate]?` · ${escapeText(data.reasons[suspensionDate])}`:''}</p>`:holidays.has(suspensionDate)?`<p class="day-notice holiday">${pretty(suspensionDate)} · Holiday · ${escapeText(holidays.get(suspensionDate))}</p>`:isFull?`<p class="day-notice full">${pretty(suspensionDate)} · Fully booked · No slots available</p>`:'';
     $('work').innerHTML=`<div class="bar"><h1>Document requests</h1>
         ${canSuspend?`<button id="suspend" class="${data.closed.includes(suspensionDate)?'btn-outline':'btn-danger-outline suspend-day'}">${data.closed.includes(suspensionDate)?'Resume processing':'Suspend processing'}</button>`:''}</div>
-        ${data.reasons?.[suspensionDate] ? `<p class="record">${pretty(suspensionDate)} · Suspended · ${escapeText(data.reasons[suspensionDate])}</p>` : ''}
+        ${dayNotice}
         <div class="history-filters">
         <input id="requestSearch" type="search" placeholder="Name, student number, document, reference or date" aria-label="Search active requests">
         <select id="requestStageFilter" aria-label="Filter requests by next action">

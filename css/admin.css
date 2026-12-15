@@ -64,6 +64,15 @@
 .date-dialog-filters input,.date-dialog-filters select { min-width:0; width:100%; padding:10px; border:1px solid var(--border); border-radius:8px; font:inherit; background:white; }
 .date-dialog-list { max-height:52dvh; overflow:auto; }
 .date-dialog-list .record { display:flex; align-items:center; justify-content:space-between; gap:14px; }
+.date-dialog-list .record { min-height:92px; }
+.date-dialog-actions { display:flex; flex:0 0 190px; justify-content:flex-end; gap:8px; }
+.date-dialog-empty { min-height:92px; display:flex; align-items:center; }
+.overdue-toggle { min-width:132px; min-height:40px; }
+.overdue-toggle.is-active { color:#854d0e; background:#fef3c7; border-color:#fbbf24; }
+.day-notice { padding:11px 14px; border-radius:8px; border:1px solid; }
+.day-notice.suspended { color:#6b21a8; background:#f3e8ff; border-color:#c084fc; }
+.day-notice.holiday { color:#92400e; background:#fef3c7; border-color:#fbbf24; }
+.day-notice.full { color:#b91c1c; background:#fee2e2; border-color:#f87171; }
 .date-dialog-list .record p { margin:6px 0 0; color:var(--text-muted); }
 .date-dialog-footer { justify-content:flex-end; margin-top:14px; }
 @media(max-width:700px) {
@@ -71,4 +80,5 @@
     .date-dialog-filters { grid-template-columns:1fr 1fr; }
     .date-dialog-filters input { grid-column:1/-1; }
     .date-dialog-list .record { align-items:flex-start; flex-wrap:wrap; }
+    .date-dialog-actions { flex-basis:100%; }
 }
