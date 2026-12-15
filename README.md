@@ -14,28 +14,29 @@ A Web Systems and Technologies group finals project for Rizal Technological Univ
 
 ## Scheduling and notifications
 
-- **Earliest pickup** is one working day after submission for all three documents in the demo. Dates use Philippine time. Weekends and configured holidays are closed. For an existing request, the processing period starts on its original request date.
-- **Duplicate requests** are blocked while the same student has an open request for the same document and purpose, even on a different date. Capitalization and extra spaces do not matter. Reschedule the existing request or wait until it closes. A different purpose is allowed.
-- **Overdue** means an open request has passed the end of its one-hour pickup window in Philippine time. It keeps its processing status. Students can reschedule in Appointments. Staff can filter Requests by **Overdue only** and confirm a late pickup when the document is ready.
+- **Earliest pickup** is one working day after submission for all three documents in the demo. Dates use Philippine time. Weekends, configured holidays, fully booked dates, and suspended processing days are unavailable. For an existing request, the processing period starts on its original request date.
 - **Capacity** is 10 bookings per day across all students and time windows. Every record except a cancelled one counts, including completed pickups. The calendar shows campus totals and the signed-in student's own requests. PostgreSQL checks capacity when a request is saved.
-- **Calendar range** covers the current month and the next 47 months. Recent pickup history can extend it back by up to three months. Availability updates when the portal fetches data.
-- **Ready for Pickup** appears when an admin confirms preparation. A pickup date alone never advances a request. After handoff, staff select **Mark as picked up** and confirm. The request becomes **Completed** and stays in My Requests.
-- **Notifications** cover approvals, rejections, schedule changes, cancellations, full dates, pickup reminders and payment instructions. Each browser keeps up to 100 entries per account, including read status. The portal clears entries at 30 days. History does not sync across devices.
+- **Calendar range** covers the current month and the next 47 months. Recent pickup history can extend it back by up to three months, based on the latest month with a transaction.
+- **Request status** moves from Pending to Processing when MISO accepts it, then to Ready for Pickup after staff confirm preparation. MISO confirms the handoff and marks the request Completed. Students can see the completed transaction in My Requests and Transaction History. Student acknowledgment or problem reporting after handoff is not implemented.
+- **Rejected requests** must include a reason. Rejection releases the reserved slot, and students can view the reason in My Requests, notifications, and Transaction History.
+- **Suspensions** require a reason that appears on the calendar. MISO can review and move affected pickups to later working dates. Students can see why their pickup moved. Reopening a suspended date leaves the moved appointments on their new schedules.
+- **Notifications** cover approvals, rejections, schedule changes, cancellations, full dates, pickup reminders, and payment instructions. Each browser keeps up to 100 entries per account, including read status. Entries are cleared after 30 days and do not sync across devices.
+- Both dashboards check for updates every 20 seconds while visible. Automatic refresh pauses while the user is entering information or a confirmation dialog is open.
 
 ## Admin dashboard
 
 Choose Admin on the [login page](frontend/index.html) and use a provisioned staff account. Students use [student.html](frontend/student.html), and staff use [admin.html](frontend/admin.html). The server validates staff sessions and permissions for admin actions.
 
-- Open **Requests** or select a working day. Search by name, student number, document or request reference. Accept a pending request to start processing, then confirm preparation to mark it ready. Older approved rows start in Processing. The Requests page lists open items oldest first, including past dates beyond the calendar window. Nothing closes automatically.
-- **Reject** a pending request with a reason. The student sees it in My Requests, notifications and history. The slot opens again and the student can reapply. The database stores a rejection as a cancellation with a rejection reason.
-- Choose **Suspend processing** to review new dates before moving pickups. The reason is public on the calendar. Leave out personal details. Affected students see why their pickup moved, even after processing resumes. Reopening a date keeps the new schedules.
-- **Activity Log** shows staff actions since logging began, including the admin username, affected request, day or account, and Philippine time. It excludes credentials.
-- Both dashboards check for changes every 20 seconds while visible. Automatic checks pause during input and confirmation dialogs. Admins can also use Refresh.
-- **Account settings** supports adding and editing students, unlocking accounts, resetting passwords and deleting accounts without request history. Every change requires the admin password. A reset also ends the student's session. The alumni flag changes the record only.
+- **Requests** lists open items oldest first, including past dates beyond the calendar window. Search by student name, student number, document, or request reference. Accept a pending request to start processing, then confirm preparation to mark it ready. Older approved requests start in Processing. Requests are not closed automatically.
+- **Reject request** is available for pending requests and requires a reason. The slot is released, and the reason is visible to the student.
+- **Suspend processing** lets staff choose a date, enter a reason, and review any affected pickups before moving them. Resuming processing does not move those pickups back.
+- **Transaction History** lets staff search completed, rejected, and cancelled requests across students by name or student number, document, and reference.
+- **Activity Log** records admin actions such as account changes, request approvals, preparation confirmations, pickup confirmations, rejections, and suspensions. It shows the staff account, affected record, and Philippine time. It does not include passwords or session credentials.
+- **Account settings** supports adding and editing student accounts, unlocking accounts, resetting passwords, and deleting accounts without request history. Every account change requires the admin password. A reset also ends the student's session. The alumni flag changes the account record only.
 
 ## Transaction history
 
-Both dashboards have a **Transaction History** page. Students see their own completed, rejected and cancelled requests. Staff can search across students by name or student number. Both views support document and reference searches, status filters and additional results in groups of 20.
+Both dashboards have a **Transaction History** page. Students see their own completed, rejected, and cancelled requests. Staff can view transactions across students. Both views support document and reference searches, status filters, and additional results in groups of 20.
 
 The scheduled pickup time stays separate from the actual handoff or cancellation time. When confirming pickup, staff can use the current time or enter the actual earlier handoff time in Philippine time. The database rejects times before the request or in the future. Older transactions without a recorded timestamp show “Time not recorded.” Transaction history is retained independently of the calendar window and notification expiry.
 
@@ -58,7 +59,7 @@ The Vercel preview and production site share the same Supabase project and recor
 
 ## API reference
 
-This table describes the Express code in this branch. The preview shares the production database. Production submits requests through Render. The Vercel preview verifies the student session through Render and saves pending requests through the portal function. Both use the same database checks.
+This table describes the Express API. The preview shares the production database. Before the manual merge, Render continues to serve the production site. Preview bookings use the portal function to verify the student session through Render and save a pending request.
 
 The hosted API base is `https://websys-final-project.onrender.com/api`. Send JSON for login and appointment changes. Login returns `token`, `sessionId`, and a `user` object with `studentNumber`, `fullName`, `email`, and `isAlumni`. For protected routes, send `Authorization: Bearer <token>` and `x-session-id: <sessionId>`. The API checks the signed session against the student's active session.
 
