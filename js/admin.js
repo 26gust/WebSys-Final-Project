@@ -1,0 +1,289 @@
+const $ = id => document.getElementById(id);
+const today = manilaDate();
+const stages = ['Pending', 'Processing', 'Ready for pickup'];
+const escapeText = str => String(str).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const pretty = iso => new Date(iso).toLocaleDateString('en-US',{timeZone:'UTC',dateStyle:'long'});
+const shift = (date,days) => new Date(Date.parse(date)+days*86400000).toISOString().slice(0,10);
+const atDay = date => data.requests.filter(r => r.date === date);
+const owner = r => data.users.find(u => u.id === r.user) || { name: 'Student', id: r.user };
+
+let data = { users: [], requests: [], closed: [] };
+let month = today.slice(0,7);
+let page = 'Calendar', selected = '', filter = '', timer;
+const modal = $('modal');
+const shell = $('bookingScreen');
+function toast(message) {
+    clearTimeout(timer);
+    $('toast').textContent = message;
+    $('toast').hidden = false;
+    timer = setTimeout(()=>$('toast').hidden=true,5000);
+}
+
+function exitAdmin(message) {
+    sessionStorage.removeItem('adminToken');
+    if (message) sessionStorage.setItem('signInMessage', message);
+    location.replace('index.html');
+}
+
+async function adminCall(action, fields) {
+    try {
+        return await portal(action, fields, sessionStorage.getItem('adminToken'));
+    } catch (error) {
+        if (error.status === 401) exitAdmin(error.message);
+        throw error;
+    }
+}
+
+async function refresh(message) {
+    $('busy').hidden = false;
+    $('busy').firstElementChild.textContent = 'Loading dashboard…';
+    shell.inert = true;
+    try {
+        data = await adminCall('state');
+        $('userStudentNumber').textContent = data.username;
+        shell.classList.add('active');
+        render();
+        if (message) toast(message);
+    } catch (error) {
+        if (!shell.classList.contains('active')) exitAdmin(error.message);
+        else toast(message ? message + '. Refresh to load the latest data.' : error.message);
+    } finally {
+        shell.inert = false;
+        $('busy').hidden = true;
+    }
+}
+
+function confirmEdit(title,content,submit,apply,danger=false) {
+    modal.innerHTML = `<form><h2>${title}</h2>${content}<p role="alert"></p>
+        <footer><button class="btn-outline" type="button">Cancel</button>
+        <button type="submit" class="${danger?'btn-danger-outline':'btn-primary'}">${submit}</button></footer></form>`;
+    const form = modal.querySelector('form');
+    form.querySelector('button').onclick = ()=>modal.close();
+    modal.oncancel = event => { if(form.inert) event.preventDefault(); };
+    modal.onclose = () => form.reset();
+    form.onsubmit = async event => {
+        event.preventDefault();
+        if (form.inert) return;
+        const fields = new FormData(form);
+        const password = form.elements.adminPassword;
+        if (password) password.value = '';
+        form.inert = true;
+        const button = form.querySelector('[type=submit]');
+        button.textContent = 'Please wait…';
+        try {
+            const message = await apply(fields);
+            modal.close();
+            if (message) await refresh(message);
+        } catch (error) {
+            form.querySelector('[role=alert]').textContent = error.message;
+        } finally {
+            form.inert = false;
+            button.textContent = submit;
+        }
+    };
+    modal.showModal();
+}
+
+const icons = {
+    Calendar:'M3 5H21V21H3ZM7 3V7M17 3V7M3 10H21M9 15L11 17L15 13',
+    Requests:'M4 4H20V21H4ZM8 9H9M12 9H16M8 14H9M12 14H16',
+    'Account settings':'M16 8A4 4 0 1 1 8 8A4 4 0 1 1 16 8M4 21V19Q4 14 12 14T20 19V21',
+    Locked:'M7 11V7A5 5 0 0 1 17 7V11M5 11H19V21H5ZM12 15V17',
+    Unlock:'M7 11V6A5 5 0 0 1 17 6M5 11H19V21H5ZM12 15V17',
+    'Reset password':'M14 10A5 5 0 1 0 10 14L17 21L21 17L18 14L16 16L14 14L16 12Z',
+    'Edit account':'M4 16L16 4L20 8L8 20H4ZM13 7L17 11',
+    Delete:'M3 6H21M9 6V3H15V6M6 6L7 21H17L18 6M10 10V17M14 10V17'
+};
+const icon = name => `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[name]}"/></svg>`;
+$('adminNav').innerHTML = ['Calendar','Requests','Account settings'].map(name =>
+    `<button class="nav-item" title="${name}" aria-label="${name}">${icon(name)}<span>${name}</span></button>`).join('');
+function navigate(name,date='') {
+    shell.classList.remove('drawer-open');
+    page=name;
+    selected=date;
+    filter='';
+    render();
+    window.scrollTo(0,0);
+}
+$('adminNav').onclick=e=>{
+    const button=e.target.closest('button');
+    if(button) navigate(button.title);
+};
+$('menuToggle').onclick=()=>{
+    const compact=shell.classList.toggle('compact');
+    $('menuToggle').ariaLabel=compact?'Expand sidebar':'Collapse sidebar';
+    $('menuToggle').setAttribute('aria-expanded',!compact);
+};
+$('openMenu').onclick=()=>shell.classList.add('drawer-open');
+$('closeMenu').onclick=$('shade').onclick=()=>shell.classList.remove('drawer-open');
+document.addEventListener('keydown',e=>{if(e.key==='Escape')shell.classList.remove('drawer-open')});
+$('logoutBtn').onclick=()=>confirmEdit('Log out?', '<p>End this admin session?</p>', 'Log out', async () => {
+    modal.close();
+    $('busy').hidden = false;
+    $('busy').firstElementChild.textContent = 'Logging out…';
+    try {
+        await adminCall('logout');
+        exitAdmin();
+    } catch {
+        exitAdmin('Signed out locally. Could not confirm server logout.');
+    }
+});
+$('refresh').onclick = () => refresh();
+if (sessionStorage.getItem('adminToken')) refresh();
+else exitAdmin('Sign in as an administrator to continue.');
+$('queue').onclick=()=>navigate('Requests');
+function render() {
+    $('breadcrumbCurrent').textContent=selected?'Daily pickups':page;
+    document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.title===page));
+    $('homeView').classList.toggle('active',page==='Calendar');
+    $('work').classList.toggle('active',page!=='Calendar');
+    if(page==='Calendar') calendar();
+    else if(page==='Requests') requests();
+    else accounts();
+}
+
+function calendar() {
+    $('currentDateDisplay').textContent=pretty(today);
+    $('summary').textContent=atDay(today).length+' pickups scheduled today';
+    $('totals').innerHTML=stages.map((label,i)=>`<div class="stat-card"><span class="stat-label">${label}</span>
+        <strong class="stat-value">${data.requests.filter(r=>r.stage===i).length}</strong></div>`).join('');
+    const first=month+'-01';
+    $('calMonthYear').textContent=new Date(first).toLocaleDateString('en-US',{timeZone:'UTC',month:'long',year:'numeric'});
+    $('calPrevMonth').disabled=month<=today.slice(0,7);
+    $('calNextMonth').disabled=month>=calendarLimit().slice(0,7);
+    let cells='<div class="calendar-day empty"></div>'.repeat(new Date(first).getUTCDay());
+    for(let date=first;date.startsWith(month);date=shift(date,1)) {
+        const rows=atDay(date);
+        const holiday=holidayNameFor(date);
+        const suspended=data.closed.includes(date);
+        const disabled=!isOpenDay(date)||date<today;
+        const done=rows.length&&rows.every(r=>r.stage===2);
+        const style=suspended?'paused':holiday?'holiday-day':rows.length>=MAX_BOOKINGS_PER_DAY?'fully-booked':done?'ready-pickup':rows.length?'has-pickup':'';
+        const label=suspended?'Suspended':holiday|| (rows.length?rows.length+(done?' ready':' scheduled'):'');
+        cells+=`<button class="calendar-day ${style} ${disabled?'closed':'clickable-day'} ${date===today?'today':''}"
+            data-date="${date}" ${disabled?'disabled':''} title="${pretty(date)} ${label}">
+            <span class="calendar-day-number">${Number(date.slice(-2))}</span>
+            ${label?`<span class="cal-event-pill">${label}</span>`:''}</button>`;
+    }
+    $('homeCalendarGrid').innerHTML=cells;
+}
+$('calPrevMonth').onclick=()=>{month=shift(month+'-01',-1).slice(0,7);calendar()};
+$('calNextMonth').onclick=()=>{month=shift(month+'-01',31).slice(0,7);calendar()};
+$('homeCalendarGrid').onclick=e=>{
+    const cell=e.target.closest('button');
+    if(cell) navigate('Requests',cell.dataset.date);
+};
+
+function changeDay() {
+    if(data.closed.includes(selected)) {
+        confirmEdit('Resume processing?',`<p>Reopen ${pretty(selected)}. Moved pickups keep their new dates.</p>`,'Resume',async ()=>{
+            await adminCall('resume',{ day: selected });
+            return 'Processing resumed';
+        });
+        return;
+    }
+    const moves=[];
+    let next=selected;
+    for(const row of atDay(selected)) {
+        while(next===selected||!isOpenDay(next)||data.closed.includes(next)||
+              atDay(next).length+moves.filter(m=>m.next===next).length>=MAX_BOOKINGS_PER_DAY) {
+            next=shift(next,1);
+            if(next>calendarLimit()) {
+                confirmEdit('No available dates','<p>There is no room to move all pickups.</p>','OK',()=>{});
+                return;
+            }
+        }
+        moves.push({row,next});
+    }
+    confirmEdit('Suspend processing?',`<p>Close ${pretty(selected)} for pickups. ${moves.length?'The following pickups will move to the next available working day.':'No pickups need to move.'}</p>`+
+        moves.map(({row,next})=>`<p><b>${escapeText(owner(row).name)}</b><br>${pretty(next)} · ${escapeText(row.time)}</p>`).join(''),'Suspend day',async ()=>{
+            await adminCall('suspend',{ day: selected, moves: moves.map(m=>({id:m.row.id, destination:m.next})) });
+            return 'Processing suspended';
+        },true);
+}
+
+function requests() {
+    const rows=(selected?atDay(selected):[...data.requests]).sort((a,b)=>a.stage-b.stage||a.date.localeCompare(b.date));
+    $('work').innerHTML=`${selected?'<button class="btn-link" id="back">← Pickup calendar</button>':''}
+        <div class="bar"><h1>${selected?pretty(selected):'Document requests'}</h1>
+        ${selected?`<button id="suspend" class="${data.closed.includes(selected)?'btn-outline':'btn-danger-outline suspend-day'}">${data.closed.includes(selected)?'Resume processing':'Suspend processing'}</button>`:''}</div>
+        ${rows.map(r=>`<article class="record">
+        <div class="details"><strong>${escapeText(owner(r).name)}</strong> <span class="tag state${r.stage}">${stages[r.stage]}</span>
+        <p>${escapeText(r.doc)} · ${escapeText(r.purpose)}</p><small>${pretty(r.date)} · ${escapeText(r.time)} · ${escapeText(owner(r).id)}</small></div>
+        ${r.stage<2?`<button class="btn-primary btn-sm" data-request="${r.id}">${r.stage?'Confirm processing done':'Accept request'}</button>`:'<b class="done">✓ Confirmed</b>'}</article>`).join('')||
+        `<p class="record">${data.closed.includes(selected)?'Processing suspended for this day.':'No pickups scheduled.'}</p>`}`;
+    if(selected) {
+        $('back').onclick=()=>navigate('Calendar');
+        $('suspend').onclick=changeDay;
+    }
+    document.querySelectorAll('[data-request]').forEach(button=>{
+        const row=rows.find(r=>r.id===button.dataset.request);
+        button.onclick=()=>confirmEdit(row.stage?'Mark ready for pickup?':'Accept request?',
+            `<p>${escapeText(owner(row).name)} · ${escapeText(row.doc)}<br>${pretty(row.date)} · ${escapeText(row.time)}</p>`,row.stage?'Confirm':'Accept',async ()=>{
+                await adminCall('advance', { id: row.id, stage: row.stage, day: row.date });
+                return stages[row.stage + 1];
+            });
+    });
+}
+
+function accounts() {
+    $('work').innerHTML=`<div class="bar"><h1>Account settings</h1><button id="add" class="btn-primary">＋ Add account</button></div>
+        <input id="search" type="search" aria-label="Search accounts" placeholder="Search by name or student number">
+        <div id="people"></div>`;
+    $('add').onclick=()=>editUser();
+    $('search').value=filter;
+    $('search').oninput=e=>{filter=e.target.value;listUsers()};
+    listUsers();
+}
+function listUsers() {
+    const users=data.users.filter(u=>(u.name+' '+u.id).toLowerCase().includes(filter.trim().toLowerCase()));
+    $('people').innerHTML=users.map(u=>`<article class="record">
+        <div class="avatar">${escapeText(u.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</div>
+        <div class="details"><strong>${escapeText(u.name)}</strong> <span class="tag state${u.locked?0:2}">${u.locked?'Locked':'Active'}</span>
+        <p><code>${escapeText(u.id)}</code> · ${u.alumni?'Alumni':'Student'}</p></div>
+        <div class="tools">${['Unlock','Reset password','Edit account','Delete'].map(action=>`
+        <button class="icon-button" data-user="${escapeText(u.id)}" title="${action==='Unlock'&&!u.locked?'Already unlocked':action}" aria-label="${action} · ${escapeText(u.name)}"
+        ${action==='Unlock'&&!u.locked?'disabled':''}>${icon(action==='Unlock' && u.locked ? 'Locked' : action)}</button>`).join('')}</div></article>`).join('')||'<p class="record">No matching accounts.</p>';
+}
+const newPassword = '<label>New student password<input type="password" name="password" required minlength="10" maxlength="72" autocomplete="new-password" placeholder="At least 10 characters"></label>';
+
+function accountDialog(action, title, content, submit, id) {
+    confirmEdit(title, content + `
+        <label>Your admin password<input type="password" required name="adminPassword" autocomplete="off"></label>`,
+        submit, async form => {
+            const fields = { id, adminPassword: form.get('adminPassword') };
+            if (action === 'edit' || action === 'add') {
+                fields.id = form.get('number');
+                fields.name = form.get('name').trim();
+                fields.email = form.get('email').trim();
+                fields.alumni = form.get('type') === 'Alumni';
+            }
+            if (form.has('password')) fields.password = form.get('password');
+            await adminCall(action, fields);
+            if (action === 'add') filter = '';
+            return { add:'Account added', edit:'Account saved', unlock:'Account unlocked',
+                reset:'Password reset and account unlocked', delete:'Account deleted' }[action];
+        }, action === 'delete');
+}
+
+function editUser(user) {
+    accountDialog(user?'edit':'add', user?'Edit account':'Add account', `
+        <label>Full name<input name="name" required maxlength="255" value="${escapeText(user?.name||'')}"></label>
+        <label>Student number<input name="number" required pattern="[0-9]{4}-[0-9]{5,6}" placeholder="2026-00001" value="${escapeText(user?.id||'')}" ${user?'readonly':''}></label>
+        <label>Email<input name="email" type="email" required maxlength="255" value="${escapeText(user?.email||'')}"></label>
+        <label>Account type<select name="type"><option>Student</option><option ${user?.alumni?'selected':''}>Alumni</option></select></label>
+        ${user?'':newPassword}`, 'Save account', user?.id);
+}
+
+$('work').addEventListener('click',e=>{
+    const button=e.target.closest('[data-user]');
+    if(!button || button.disabled) return;
+    const u=data.users.find(user=>user.id===button.dataset.user);
+    const name=escapeText(u.name)+' ('+escapeText(u.id)+')';
+    switch(button.title) {
+        case 'Edit account': return editUser(u);
+        case 'Unlock': return accountDialog('unlock','Unlock account?',`<p>Clear failed attempts for ${name}?</p>`,'Unlock',u.id);
+        case 'Reset password': return accountDialog('reset','Reset password?',`<p>Unlock ${name} and end their current session.</p>`+newPassword,'Reset password',u.id);
+        case 'Delete': return accountDialog('delete','Delete account?',`<p>Permanently remove ${name}? Accounts with request history cannot be deleted.</p>`,'Delete',u.id);
+    }
+});

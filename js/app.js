@@ -1,7 +1,3 @@
-const API_URL = ['localhost', '127.0.0.1'].includes(location.hostname)
-    ? 'http://localhost:3000/api'
-    : 'https://websys-final-project.onrender.com/api';
-
 // State
 let currentUser = null;
 let appointments = [];
@@ -11,6 +7,7 @@ let furthestStep = 1;
 const HISTORY_MONTHS = 3;
 let calendarMonth = manilaDate().slice(0, 7);
 let requestedDate = '';
+let suspendedDays = new Set();
 let countsLoaded = false;
 const byId = id => document.getElementById(id);
 const mobileLayout = matchMedia('(max-width: 800px)');
@@ -32,7 +29,7 @@ function notify(message) {
 function setBusy(message = '') {
     byId('busy').hidden = !message;
     byId('busy').firstElementChild.textContent = message;
-    byId('bookingScreen').inert = byId('loginScreen').inert = Boolean(message);
+    byId('bookingScreen').inert = Boolean(message);
 }
 
 function syncMenu() {
@@ -53,11 +50,6 @@ function closeMenu() {
         syncMenu();
         byId('openMenu').focus();
     }
-}
-
-function showPassword(show) {
-    byId('password').type = show ? 'text' : 'password';
-    byId('togglePassword').ariaLabel = show ? 'Hide password' : 'Show password';
 }
 
 function requestPurpose() {
@@ -94,7 +86,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function initEventListeners() {
     // Auth
-    document.getElementById('loginForm')?.addEventListener('submit', handleLogin);
     byId('logoutBtn').onclick = async () => {
         if (!await confirmAction(byId('logoutDialog'), 'logout') || !currentUser) return;
         const headers = getAuthHeaders();
@@ -107,20 +98,16 @@ function initEventListeners() {
             ]);
             if (!response.ok && response.status !== 401) throw new Error();
         } catch {
-            notify('Signed out on this device. Could not confirm server logout.');
+            sessionStorage.setItem('signInMessage', 'Signed out on this device. Could not confirm server logout.');
         } finally {
             setBusy();
-            byId('studentNumber').focus();
+            location.replace('index.html');
         }
     };
     // Another tab changed accounts. Discard the previous profile and its open forms.
     window.addEventListener('storage', event => {
         if (event.key === 'token' || event.key === null) location.reload();
     });
-    byId('password').addEventListener('input', event => {
-        if (!event.target.value) showPassword(false);
-    });
-    byId('togglePassword').onclick = () => showPassword(byId('password').type === 'password');
     byId('purpose').onchange = () => {
         byId('otherField').hidden = byId('purpose').value !== 'Other';
         if (!byId('otherField').hidden) byId('otherPurpose').focus();
@@ -169,11 +156,6 @@ function initEventListeners() {
         setPickupDateBounds();
         if (currentUser) loadAppointments();
     }, 30000);
-
-    // Clear login error when typing
-    ['studentNumber', 'password'].forEach(id => {
-        document.getElementById(id)?.addEventListener('input', clearLoginError);
-    });
 
     // Re-check session when switching back to this Chrome window/tab
     document.addEventListener('visibilitychange', () => {
@@ -235,134 +217,29 @@ function getAuthHeaders(extraHeaders = {}) {
 
 function forceSessionLogout(message = 'This session has ended. Please sign in again.') {
     handleLogout();
-    const errorEl = document.getElementById('loginError');
-    if (errorEl) {
-        errorEl.textContent = message;
-        errorEl.classList.add('show');
-    }
-
+    sessionStorage.setItem('signInMessage', message);
+    location.replace('index.html');
 }
 
 function checkAuth() {
-    const user = localStorage.getItem('user');
-    if (user) {
-        try {
-            currentUser = JSON.parse(user);
-            showScreen('bookingScreen');
-            loadUserData();
-        } catch {
-            localStorage.removeItem('user');
-            localStorage.removeItem('token');
-            localStorage.removeItem('sessionId');
-            showScreen('loginScreen');
-        }
-    } else {
-        showScreen('loginScreen');
-    }
-}
-
-function showScreen(screenId) {
-    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-    document.getElementById(screenId)?.classList.add('active');
-}
-
-function clearLoginError() {
-    const errorEl = document.getElementById('loginError');
-    if (!errorEl) return;
-    errorEl.textContent = '';
-    errorEl.classList.remove('show');
-}
-
-async function handleLogin(e) {
-    e.preventDefault();
-
-    const studentNumber = document.getElementById('studentNumber').value.trim();
-    const password = document.getElementById('password').value;
-    const errorEl = document.getElementById('loginError');
-    const submitBtn = e.target.querySelector('button[type="submit"]');
-
-    clearLoginError();
-    if (submitBtn.disabled) return;
-    const form = e.currentTarget;
-    form.setAttribute('aria-busy', 'true');
-    setBusy('Logging in…');
-    submitBtn.disabled = true;
-
     try {
-        const response = await fetch(`${API_URL}/auth/login`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ studentNumber, password })
-        });
-
-        const data = await response.json();
-
-        if (response.ok) {
-            appointments = [];
-            selectedCalendarISO = null;
-            closeCalendarPopover();
-            currentUser = data.user;
-            localStorage.setItem('user', JSON.stringify(currentUser));
-            localStorage.setItem('token', data.token);
-            if (data.sessionId) {
-                localStorage.setItem('sessionId', data.sessionId);
-            } else {
-                localStorage.removeItem('sessionId');
-            }
-            showScreen('bookingScreen');
-            showPassword(false);
-            byId('loginForm').reset();
-            switchView('homeView', 'Home');
-            loadUserData();
-        } else {
-            errorEl.textContent = data.message || 'Invalid credentials';
-            errorEl.classList.add('show');
-        }
-    } catch (error) {
-        errorEl.textContent = 'Connection error. Please try again.';
-        errorEl.classList.add('show');
-    } finally {
-        form.removeAttribute('aria-busy');
-        setBusy();
-        if (!currentUser) byId('password').focus();
-        submitBtn.disabled = false;
+        currentUser = JSON.parse(localStorage.getItem('user'));
+    } catch {
+        return forceSessionLogout();
     }
+    if (!currentUser?.studentNumber || !localStorage.getItem('token')) return forceSessionLogout();
+    byId('bookingScreen').classList.add('active');
+    loadUserData();
 }
 
 function handleLogout() {
     loadSequence++;
-    setScheduleLoading(false);
-    closeMenu();
-    byId('notifications').hidePopover();
-    byId('logoutDialog').close();
-    byId('cancelDialog').close();
-    byId('toast').hidden = true;
-    byId('updates').replaceChildren();
-    byId('markRead').onclick = null;
-    byId('unread').hidden = true;
-    byId('requestSearchInput').value = '';
-    byId('requestStatusFilter').value = 'all';
-    byId('appointmentForm').reset();
-    byId('documentRequestForm').reset();
-    showPassword(false);
-    countsLoaded = false;
-    requestedDate = '';
+    currentUser = null;
     localStorage.removeItem('user');
     localStorage.removeItem('token');
     localStorage.removeItem('sessionId');
-    currentUser = null;
-    appointments = [];
-    availability = {};
-    selectedCalendarISO = null;
-    calendarMonth = manilaDate().slice(0, 7);
-    closeCalendarPopover();
-    renderDashboardStats();
-    renderHomeCalendar();
-    renderRequestsTable();
-    renderAppointmentsView();
-    document.getElementById('loginForm')?.reset();
-    clearLoginError();
-    showScreen('loginScreen');
+    closeMenu();
+    byId('bookingScreen').classList.remove('active', 'loading-schedule');
 }
 
 // =========================================================
@@ -531,10 +408,11 @@ async function handleRequestSubmit(e) {
     confirmBtn.textContent = 'Submitting...';
 
     try {
-        const response = await fetch(`${API_URL}/appointments`, {
+        const preview = location.hostname.endsWith('.vercel.app') && location.hostname !== 'websysg6.vercel.app';
+        const response = await fetch(preview ? PORTAL_URL : `${API_URL}/appointments`, {
             method: 'POST',
             headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify(appointmentData)
+            body: JSON.stringify(preview ? { action: 'book', student: currentUser.studentNumber, ...appointmentData } : appointmentData)
         });
 
         if ([401, 403].includes(response.status)) {
@@ -550,7 +428,7 @@ async function handleRequestSubmit(e) {
             byId('requestSearchInput').value = '';
             byId('requestStatusFilter').value = 'all';
             switchView('myRequestsView', 'My Requests');
-            await refreshAfterSave(data, `Request approved. Pickup on ${formatReadableDate(pickupDate)}, ${timeRange(timeSlot)}.`);
+            await refreshAfterSave(data, `Request submitted for approval. Reserved pickup on ${formatReadableDate(pickupDate)}, ${timeRange(timeSlot)}.`);
         } else {
             if (response.status === 409) {
                 goToWizardStep(2);
@@ -610,9 +488,10 @@ async function loadAppointments({ showLoading = false, savedMessage = '' } = {})
     const student = currentUser.studentNumber;
     const options = { headers: getAuthHeaders() };
     try {
-        const [response, counts] = await Promise.all([
+        const [response, counts, closed] = await Promise.all([
             fetch(`${API_URL}/appointments/${encodeURIComponent(student)}`, options),
-            fetch(`${API_URL}/appointments/availability`, options).catch(() => null)
+            fetch(`${API_URL}/appointments/availability`, options).catch(() => null),
+            portal('closures').catch(() => null)
         ]);
         if (sequence !== loadSequence || !currentUser) return;
         if ([401, 403].includes(response.status)) {
@@ -625,9 +504,10 @@ async function loadAppointments({ showLoading = false, savedMessage = '' } = {})
         if (!response.ok || !Array.isArray(data)) throw new Error('Invalid appointments response');
         appointments = data.map(normalizeAppointment);
         availability = capacity || {};
-        countsLoaded = Boolean(capacity);
+        suspendedDays = new Set(closed || []);
+        countsLoaded = Boolean(capacity && closed);
         renderSchedule();
-        if (!capacity) {
+        if (!countsLoaded) {
             notify((savedMessage ? 'Saved. ' : '') + 'Pickup availability could not be loaded. Refresh to retry.');
         } else if (savedMessage) {
             notify(savedMessage);
@@ -657,7 +537,7 @@ function renderDashboardStats() {
         .sort((a, b) => a.pickupDate.localeCompare(b.pickupDate) || TIME_SLOTS.indexOf(a.pickup_time) - TIME_SLOTS.indexOf(b.pickup_time))[0];
     byId('nextPickup').classList.toggle('upcoming', Boolean(next));
     byId('nextPickup').textContent = next
-        ? `Next pickup · ${next.documentType} · ${formatShortDate(next.pickupDate)} · ${timeRange(next.pickup_time)}`
+        ? `${getAppointmentStatus(next) === 'Pending' ? 'Pending review' : 'Next pickup'} · ${next.documentType} · ${formatShortDate(next.pickupDate)} · ${timeRange(next.pickup_time)}`
         : 'No upcoming pickups scheduled.';
     const total = appointments.length;
     let inProgress = 0;
@@ -665,7 +545,7 @@ function renderDashboardStats() {
 
     appointments.forEach(apt => {
         const status = getAppointmentStatus(apt);
-        if (status === 'Processing') inProgress++;
+        if (status === 'Processing' || status === 'Pending') inProgress++;
         if (status === 'Ready for Pickup') readyForPickup++;
     });
 
@@ -726,8 +606,8 @@ function renderRequestsTable() {
                 <td colspan="4">
                     <div class="request-detail-box">
                         ${status === 'Cancelled' ? '' : `<div class="tracker">
-                            <span>Approved</span><span>Processing</span>
-                            <span class="${status === 'Processing' ? 'pending' : ''}">Ready for pickup</span>
+                            <span>${status === 'Pending' ? 'Pending review' : 'Approved'}</span><span class="${status === 'Pending' ? 'pending' : ''}">Processing</span>
+                            <span class="${['Pending','Processing'].includes(status) ? 'pending' : ''}">Ready for pickup</span>
                         </div>`}
                         <div><strong>Purpose:</strong> ${escapeHtml(apt.purpose || '—')}</div>
                         <div><strong>Pickup Date:</strong> ${escapeHtml(pickupLabel)} · ${escapeHtml(timeRange(apt.pickup_time))}</div>
@@ -828,7 +708,7 @@ function renderAppointmentsView() {
         <div class="pickup-card">
             <div class="pickup-card-header"><h3>${escapeHtml(apt.documentType)}</h3></div>
             <div class="pickup-card-meta">${escapeHtml(formatShortDate(apt.pickupDate))} &bull; ${escapeHtml(timeRange(apt.pickup_time))}</div>
-            <div class="pickup-card-location">Management Information System Office</div>
+            <div class="pickup-card-location">Management Information System Office · ${escapeHtml(getAppointmentStatus(apt))}</div>
             <div class="pickup-card-actions">
                 <button type="button" class="btn-outline btn-sm btn-reschedule" data-id="${escapeHtml(apt.id)}">Reschedule</button>
                 <button type="button" class="btn-danger-outline btn-sm btn-cancel-pickup" data-id="${escapeHtml(apt.id)}">Cancel request</button>
@@ -859,6 +739,7 @@ async function handleSchedulePickup(e) {
         return;
     }
 
+    if (suspendedDays.has(pickupDate)) return notify('Processing is suspended for this day.');
     const invalid = dateError(pickupDate, apt.documentType, apt.createdAt, pickupTime);
     if (invalid) return notify(invalid);
 
@@ -897,6 +778,7 @@ function setPickupDateBounds() {
 }
 
 function pickupDateError(iso, documentType) {
+    if (suspendedDays.has(iso)) return 'Processing is suspended for this day.';
     const invalid = dateError(iso, documentType);
     if (invalid) return invalid;
     if ((availability[iso] || 0) >= MAX_BOOKINGS_PER_DAY) return 'That date is fully booked.';
@@ -927,11 +809,11 @@ function getAppointmentStatus(apt) {
         if (s.includes('cancel')) return 'Cancelled';
         if (s.includes('complete')) return 'Completed';
         if (s.includes('ready')) return 'Ready for Pickup';
-        if (s.includes('process') || s.includes('pending')) return 'Processing';
+        if (s.includes('pending')) return 'Pending';
     }
 
-    // 'approved' requests are processing until the pickup date
-    return apt.pickupDate <= manilaDate() ? 'Ready for Pickup' : 'Processing';
+    // Legacy approvals and accepted requests require staff confirmation.
+    return 'Processing';
 }
 
 function formatShortDate(dateValue) {
@@ -988,6 +870,7 @@ function calendarDayStatus(iso, today, firstPickup) {
     const badges = [];
     if (iso < today) badges.push({ label: 'Past date' });
     if (isWeekend(iso)) badges.push({ label: 'Weekend' });
+    if (suspendedDays.has(iso)) badges.push({ label: 'Processing suspended', tone: 'paused' });
     if (holiday) badges.push({ label: 'Holiday', tone: 'holiday' });
 
     // Full working days still open for viewing existing appointments.
@@ -1145,7 +1028,9 @@ function renderHomeCalendar() {
         if (selectedCalendarISO === currentISO) classes.push('selected-day');
 
         // Holidays automatically render yellow; request states render when chosen in a request
-        if (isFullyBooked) {
+        if (suspendedDays.has(currentISO)) {
+            classes.push('paused');
+        } else if (isFullyBooked) {
             classes.push('fully-booked'); // Red
         } else if (holidayName) {
             classes.push('holiday-day'); // Yellow automatically on holidays
@@ -1157,7 +1042,7 @@ function renderHomeCalendar() {
             classes.push('has-pickup'); // Blue
         }
 
-        const label = holidayName || (cancelled ? 'Cancelled' : dayEvents.length > 1 ? `${dayEvents.length} requests` : dayEvents[0]?.label);
+        const label = (suspendedDays.has(currentISO) && 'Suspended') || holidayName || (cancelled ? 'Cancelled' : dayEvents.length > 1 ? `${dayEvents.length} requests` : dayEvents[0]?.label);
         const capacity = open && countsLoaded ? (left ? `${left} left` : 'Full') : '';
         const details = open ? [
             countsLoaded && count > 0 ? `${count} / ${MAX_BOOKINGS_PER_DAY} booked · ${left} left` : capacity,
@@ -1281,10 +1166,11 @@ function renderNotifications() {
             continue;
         }
         const ready = status === 'Ready for Pickup' && old?.status !== status;
-        if (!old || ready) {
+        if (status !== 'Pending' && (!old || old.status === 'Pending' || ready)) {
             add('Pickup checklist', `${documentType} · Pay PHP 50 at the cashier. Bring your receipt, student ID and request reference to MISO.`);
         }
-        if (!old) add('Request approved', detail);
+        if (!old && status === 'Pending') add('Request submitted for review', detail);
+        if (status !== 'Pending' && (!old || old.status === 'Pending')) add('Request approved', detail);
         if (moved) add('Pickup rescheduled', detail);
         if (reminder && (!old?.reminder || moved)) add('Pickup tomorrow', detail);
         if (ready) add('Ready for pickup', detail);

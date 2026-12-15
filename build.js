@@ -9,7 +9,7 @@ const images = readdirSync('assets', { withFileTypes: true })
 // Drop stale copies after an image is renamed or removed.
 rmSync('dist/assets', { recursive: true, force: true });
 for (const file of [
-    'index.html', 'css/style.css', 'js/app.js', 'backend/config/rules.js',
+    'index.html', 'student.html', 'js/portal.js', 'js/login.js', 'css/style.css', 'js/app.js', 'admin.html', 'css/admin.css', 'js/admin.js', 'backend/config/rules.js',
     ...images
 ]) {
     const output = 'dist/' + file;

@@ -5,6 +5,7 @@ const { PROCESSING_DAYS, TIME_SLOTS, manilaDate, requestDate, dateError } = requ
 const router = express.Router();
 
 const sendError = (res, error, fallback) => {
+    if (String(error?.message).includes('DAY_SUSPENDED')) return res.status(409).json({ message: 'Processing is suspended for this day.' });
     if (String(error?.message).includes('DAY_FULL')) {
         return res.status(409).json({ message: 'That date is fully booked. Please choose another.' });
     }
@@ -25,7 +26,7 @@ router.get('/availability', authenticateToken, async (req, res) => {
     res.json(counts);
 });
 
-// Create appointment (approved instantly when the date is available)
+// Create appointment (reserve a slot pending admin approval)
 router.post('/', authenticateToken, async (req, res) => {
     const { pickupDate, pickupTime, documentType } = req.body || {};
     const purpose = typeof req.body?.purpose === 'string' ? req.body.purpose.trim() : '';
@@ -44,7 +45,7 @@ router.post('/', authenticateToken, async (req, res) => {
             pickup_time: pickupTime,
             document_type: documentType,
             purpose,
-            status: 'approved',
+            status: 'Pending',
             created_at: new Date().toISOString()
         }])
         .select()

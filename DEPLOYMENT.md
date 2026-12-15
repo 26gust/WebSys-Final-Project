@@ -2,7 +2,7 @@
 
 The student portal runs on [Vercel](https://websysg6.vercel.app/). Its [Express API on Render](https://websys-final-project.onrender.com/api/health) connects to Supabase PostgreSQL. Use Node.js 22, npm and Python 3 for the local commands below.
 
-**For the existing group deployment, skip database initialization.** The project already has the session fields, login-attempt function and daily booking trigger. Use a separate Supabase project and synthetic accounts for testing.
+**For the existing group deployment, skip database initialization.** The project already has migrations 001 and 002 and the portal function. **The preview uses the same accounts, suspensions and bookings as production.** Use a separate Supabase project and synthetic accounts for testing.
 
 ## 1. Configure the API
 
@@ -45,6 +45,14 @@ python3 -c "import getpass; print(getpass.getpass('Password: '))" | node utils/h
 
 Skip the schema and sample accounts. If upgrading from the original base tables without session tracking, configure the service role key first and apply [migration_001.sql](database/migration_001.sql) once. Review any custom policies and grants separately. Previously migrated projects can review the function permissions in that file without recreating the database.
 
+### Admin service
+
+For a new installation or an upgrade from migration 001, enable pgcrypto in the extensions schema and run [migration_002.sql](database/migration_002.sql) once. Check that anonymous and authenticated clients cannot access the admin tables or call the password functions. Use a unique random password and the private hash command above. Insert the username and bcrypt hash into `public.portal_admins(username, password_hash)` using the SQL Editor. Keep the password outside Git. A new login replaces the previous four-hour session. Five failed password checks trigger a ten-minute cooldown.
+
+Deploy the Supabase Edge Function named `portal` with [backend/portal.mjs](backend/portal.mjs) as its index.js, plus [portal-handler.mjs](backend/portal-handler.mjs) and [config/rules.js](backend/config/rules.js) at the same relative paths. The function authenticates its own admin sessions and delegates student verification to Render. Set gateway JWT verification off for this function only. Use the hosted function's built-in Supabase URL and service role key. Never copy the key into the frontend.
+
+For a separate test deployment, update the Render address in the function's booking check and both service URLs in [js/portal.js](js/portal.js) to target the same test project. **Local admin actions use the hosted portal function unless you change its URL.** Preview bookings use the function while Render tracks main. Local bookings and the production domain use Express.
+
 ### Manual account recovery
 
 Only an authorized database operator should perform recovery. Verify the account owner and student number first. Generate a fresh hash using the command above. In a private copy of [reset_pass.sql](database/reset_pass.sql), replace `REPLACE_STUDENT_NUMBER` and `REPLACE_BCRYPT_HASH`, then run the block in the SQL Editor. It updates one account, resets the failed-attempt counter and invalidates the active session. Sign in again with the new password. Keep populated SQL out of the repository.
@@ -58,7 +66,7 @@ node build.js
 python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
 ```
 
-Open [the local portal](http://127.0.0.1:8080/). On `localhost` and `127.0.0.1`, [js/app.js](js/app.js) uses `http://localhost:3000/api`. Other hostnames, including preview deployments and LAN addresses, use the group's hosted API by default. Set the intended test API before testing from a phone or preview URL. Rebuild after editing the frontend or shared rules.
+Open [the local portal](http://127.0.0.1:8080/). On `localhost` and `127.0.0.1`, [js/portal.js](js/portal.js) uses `http://localhost:3000/api`. Other hostnames, including preview deployments and LAN addresses, use the group's hosted API by default. Set the intended test API before testing from a phone or preview URL. Rebuild after editing the frontend or shared rules.
 
 ## 4. Release the project
 
@@ -66,19 +74,20 @@ Open [the local portal](http://127.0.0.1:8080/). On `localhost` and `127.0.0.1`,
 
 The group's Render service tracks `main`, with `backend/` as its root, `npm install` as its build command and `npm start` as its start command. For a fresh deployment use `npm ci` with the committed lockfile. Configure the variables in step 1. Email and SMTP variables are unused.
 
-Release the API first so the new logout route is available. Check [GET /api/health](https://websys-final-project.onrender.com/api/health) for Express availability. Sign in and open the calendar to verify database connectivity.
+After merging, verify Render deployed the same commit as Vercel. Confirm a new request is Pending before demonstrating approval. Check [GET /api/health](https://websys-final-project.onrender.com/api/health) for Express availability. Sign in and open the calendar to verify database connectivity.
 
 ### Vercel frontend
 
 Use the repository root and the Other framework preset. [vercel.json](vercel.json) runs `node build.js` and publishes `dist/`. The [build script](build.js) copies the HTML, stylesheet, app script, public scheduling rules and public images in `assets/` including the favicon. Confirm that the deployed page loads `/backend/config/rules.js` and `/assets/favicon.png`. Only the public rules file belongs under `dist/backend/`.
 
-Deploy both services after changing [scheduling rules](backend/config/rules.js). The 48-month window includes years where only recurring closures are configured. Check each year's proclamations and add special closures as announced, including separately declared Eid dates. See [Proclamation No. 1427 for 2027](https://lawphil.net/executive/proc/proc2026/proc_1427_2026.html). Update the academic year in [index.html](index.html) at rollover. If changing daily capacity, also update the PostgreSQL trigger and the calendar explanation.
+Redeploy Render, Vercel and the portal function after changing [scheduling rules](backend/config/rules.js). The 48-month window includes years where only recurring closures are configured. Check each year's proclamations and add special closures as announced, including separately declared Eid dates. See [Proclamation No. 1427 for 2027](https://lawphil.net/executive/proc/proc2026/proc_1427_2026.html). Update the academic year in [student.html](student.html) at rollover. If changing daily capacity, also update the PostgreSQL trigger and the calendar explanation.
 
 ## 5. Rehearse the demo
 
 - Reserve a second test account for the three-attempt lockout demonstration. Keep the presenter account available.
 - Check the health endpoint, sign in, and confirm that weekends, holidays and a full date cannot be booked.
 - Choose an available date at least one working day ahead. Submit a request, reload, then search for the reference in My Requests.
+- In a second browser, sign in as Admin, select the date, accept the request and confirm preparation. Refresh the student dashboard to verify each status. Test suspensions and account changes on isolated data only.
 - Reschedule, switch between requests to check their pickup times, then cancel one. Verify that the slot is released and the notification history updates.
 - Mark notifications as read and reload in the same browser. Confirm logout and sign in again.
 
